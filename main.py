@@ -194,7 +194,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.4.6"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.4.7"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -235,7 +235,6 @@ AFTER_CLICK_DELAY = 7     # seconds of doing NOTHING right after clicking retry
 RETRY_CLICK_TIME = 0.0     # one verified click; no uncontrolled repeated presses
 RETRY_CLICK_INTERVAL = 0.1  # pause between those clicks
 RETRY_CONFIRM_DELAY = 0.4 # re-check this long after first sighting (buttons fade in)
-SAVE_CLICK_DEBUG = False   # saves last_retry_click.png showing exactly where it clicked
 
 # --- Mission result detection (the gold COMPLETED / FAILED text on the end screen) ---
 RESULT_FILES = {"completed": "result_completed.png", "failed": "result_failed.png"}
@@ -298,10 +297,8 @@ LOOT_FIX_SCALES = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1
 LOOT_FIX_RELAX = 0.05     # "Fix loot tracking": loot threshold is this much lower (resized icons are blurrier)
 LOOT_SAFE_THRESHOLD = 0.82  # stricter than the old 0.75; reduce HUD and similar-icon false hits
 LOOT_SAFE_SINGLE_THRESHOLD = 0.88  # fast mode has only one captured frame, so require more confidence
-SAVE_LOOT_DEBUG = False    # opt-in; automated error snapshots handle failures
 LOW_LOOT_SCAN_TIME = 3.0  # low quality only: the loot is looked for ONLY during this many seconds
                           # right after the retry click (nothing is looked for before the click)
-# SAVE_LOOT_DEBUG is enabled above for testing; last_end_scan.png is saved locally.
 
 # --- Grabbed detection (the red YOUR STREAK IS IN DANGER text) ---
 GRAB_ENABLED = True
@@ -334,7 +331,6 @@ STILL_SHIFTED_SPAM_TIME = 5.0        # spam ability 2 this long
 STILL_SHIFTED_SPAM_INTERVAL = 0.1    # seconds between those ability 2 presses
 STILL_SHIFTED_WAIT_START = 2.0       # the wait below starts this many seconds after the spam started
 STILL_SHIFTED_WAIT = 15.0            # wait this long before looking down
-DEBUG_RESCUE_KEY = "f3+k"            # DEBUG: F3+K triggers the stuck-mission rescue by hand (remove later)
 LOOK_UP_TIME = 0.5          # missions: the look up at the very start (ctrl, mouse up, ctrl) takes this long in total
 LOOK_UP_PIXELS = 150        # ... and moves the mouse up this many pixels in total
 LOOK_DOWN_KEY = "ctrl"
@@ -1648,8 +1644,7 @@ def register_hotkeys():
     be) held down - add_hotkey stops working when the library thinks some key is stuck."""
     unregister_hotkeys()
     for key, fn in ((PAUSE_KEY, toggle_pause), (QUIT_KEY, request_stop),
-                    (START_KEY, request_start),
-                    (DEBUG_RESCUE_KEY, debug_trigger_rescue)):   # DEBUG: F3+K
+                    (START_KEY, request_start)):
         handler = _hotkey_handler(key, fn)
         try:
             if "+" in key and key != "+":
@@ -4481,8 +4476,7 @@ state = {"paused": False, "quit": False, "manual_start": False,
          "phase_status": "waiting",
          "mission_t0": None,        # when the current mission began (None = no mission running)
          "rescuing": False,         # True while the stuck-mission rescue is clicking
-         "rescued": False,          # True once the rescue started in the current mission
-         "debug_rescue": False}     # DEBUG: set by F3+K, makes tick() start the rescue right now
+         "rescued": False}          # True once the rescue started in the current mission
 stats = {"missions": 0, "retries": 0}
 loot = {kind: 0 for kind in LOOT_FILES}
 results = {"completed": 0, "failed": 0}
@@ -5313,7 +5307,6 @@ def toggle_pause():
     if not running():
         return
     state["paused"] = not state["paused"]
-    _shadow_lifecycle("pause" if state["paused"] else "resume")
     if state["paused"]:
         ev.put(("status", "paused"))
         log("Paused")
@@ -5335,20 +5328,7 @@ def request_stop():
         if running():
             state["quit"] = True
             state["paused"] = False
-            _shadow_lifecycle("stop")
             ev.put(("stopping",))   # hide the mini bar now, not when the worker has finished
-
-
-def debug_trigger_rescue():
-    """DEBUG (F3+K): start the stuck-mission rescue right now, as if 2m had passed.
-    Remove this function, DEBUG_RESCUE_KEY and the lines marked DEBUG when it is not needed."""
-    if not running():
-        log("DEBUG F3+K: start the macro first")
-        return
-    if state["rescuing"]:
-        return
-    state["debug_rescue"] = True
-    log("DEBUG F3+K: rescue requested")
 
 
 def start_macro(manual=False):
@@ -5371,7 +5351,7 @@ def start_macro(manual=False):
             return
         state.update(paused=False, quit=False, manual_start=manual,
                      phase_status="waiting", mission_t0=None, rescuing=False,
-                     debug_rescue=False, retry_processing=False, retry_guard_until=0.0)
+                     retry_processing=False, retry_guard_until=0.0)
         state['session_active']=True
         state['user_stopped']=False
         state['disconnect_alert_sent']=False
@@ -6871,11 +6851,7 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
                 and not (t0 is not None and state.get("raid_chest_active"))
                 and not state.get("raid_terminal_wait")):
             attack_titan_auto_skip()
-        if state["debug_rescue"] and not state["rescuing"]:     # DEBUG: F3+K
-            state["debug_rescue"] = False
-            if not (t0 is not None and state.get("raid_chest_active")):
-                rescue_clicks(debug=True, reason="manual debug" if settings["family"] in COLOSSAL_RAIDS else None)
-        elif (not state["rescuing"] and t0 is not None
+        if (not state["rescuing"] and t0 is not None
                 and settings["family"] != "Female Raid" and settings["family"] not in ATTACK_FAMILIES    # raid routines manage retry
                 and time.time() - t0 > (state.get("fs2_timeout") or mission_timeout())):
             rescue_clicks()
@@ -6962,18 +6938,6 @@ def click_at(x, y, tw, th):
         time.sleep(min(interval, remaining))
 
 
-def save_click_debug(cx, cy, tw, th):
-    """Save a screenshot with a box where the click will land (for troubleshooting)."""
-    if not SAVE_CLICK_DEBUG:
-        return
-    img = grab_screen()
-    cv2.rectangle(img, (cx - tw // 2, cy - th // 2), (cx + tw // 2, cy + th // 2),
-                  (0, 0, 255), 2)
-    cv2.circle(img, (cx, cy), 6, (0, 0, 255), -1)
-    out = os.path.join(app_dir(), "last_retry_click.png")
-    cv2.imwrite(out, img)
-
-
 # ----------------------------- loot tracking ----------------------------
 def gold_mask(bgr):
     """Black/white image of the gold text pixels (so the background doesn't matter)."""
@@ -6984,61 +6948,8 @@ def gold_mask(bgr):
 _loot_fix_log = {"size": None}
 
 
-_shadow_pilot = None
-
-
-def _shadow_lifecycle(action):
-    global _shadow_pilot
-    if _shadow_pilot is None:
-        return
-    try:
-        if action == 'close':
-            if _shadow_pilot.close():
-                _shadow_pilot = None
-        else:
-            getattr(_shadow_pilot, action)()
-    except Exception:
-        pass  # diagnostics must never interrupt legacy behavior
-
-
-def _shadow_mission_scan(*args, **kwargs):
-    global _shadow_pilot
-    if (os.environ.get('THEBUMS_SHADOW_PILOT') != '1' or
-            settings.get('recognition_mode') != 'standard' or raid_counting() or
-            state.get('quit') or state.get('paused')):
-        return scan_end_screen(*args, **kwargs)
-    pilot = None
-    monitor = None
-    try:
-        from aotr_shadow_pilot.telemetry import get_monitor
-        monitor = get_monitor(os.path.join(data_dir(), 'shadow_logs'))
-        if _shadow_pilot is not None and _shadow_pilot.unavailable:
-            _shadow_lifecycle('close')
-        if _shadow_pilot is None:
-            from aotr_shadow_pilot.pilot import Pilot
-            _shadow_pilot = Pilot(heading_mode=True, telemetry=monitor, paired_audit=True, collect_crops=os.environ.get("THEBUMS_SHADOW_CROPS") == "1")
-        if _shadow_pilot.begin():
-            pilot = _shadow_pilot
-    except Exception as exc:
-        if monitor is not None:
-            monitor.record('init_error',error_type=type(exc).__name__)
-        _shadow_lifecycle('close')
-    if pilot is None:
-        return scan_end_screen(*args, **kwargs)
-    try:
-        return scan_end_screen(*args, _shadow=pilot, **kwargs)
-    finally:
-        try:
-            stats, observations = pilot.finish()
-            log('Shadow Terminal (research only): ' + repr(stats))
-            for observation in observations:
-                log('Shadow Terminal frame/cv/ai/confidence/temporal/reason: ' + repr(observation))
-        except Exception:
-            _shadow_lifecycle('close')
-
-
 def scan_end_screen(quality="normal", want_loot=True, want_result=True,
-                    scan_time=None, frame=None, retry_anchor=None, _shadow=None):
+                    scan_time=None, frame=None, retry_anchor=None):
     """Scan the result screen without matching loot icons anywhere on the desktop.
 
     Loot is searched only in the central game result area, not the app's own
@@ -7065,15 +6976,9 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                  if want_loot else {})
     end = time.time() + (LOOT_SCAN_TIME if scan_time is None else scan_time)
     frames = 0
-    first_debug_frame = None
     while True:
         screen = frame if frame is not None else grab_screen()
-        _shadow_ts = time.monotonic() if _shadow is not None and frame is None else None
-        _shadow_candidates = [] if _shadow_ts is not None else None
-        _shadow_loot = [] if _shadow_ts is not None else None
         frames += 1
-        if first_debug_frame is None and SAVE_LOOT_DEBUG:
-            first_debug_frame = screen.copy()
         height, width = screen.shape[:2]
         # The Retry button and its loot/result panel are near the screen center.
         # Restrict horizontal search to avoid counting the The Bums window or HUD.
@@ -7098,11 +7003,6 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                     best, size = cand, cand_size
                 elif cand and (uncertain is None or cand[2] > uncertain[0][2]):
                     uncertain = (cand, cand_size)
-            if _shadow_loot is not None:
-                audit_hit = best if best is not None else (uncertain[0] if uncertain is not None else None)
-                if audit_hit is not None:
-                    ax, ay, asc, aw, ah = audit_hit
-                    _shadow_loot.append((kind, (ax+x0, ay+y0, asc, aw, ah)))
             # No AI shortcut in the one-frame fast path; a successful AI-assisted
             # loot observation still needs to appear in two consecutive captures.
             if (best is None and frame is None and uncertain is not None
@@ -7135,17 +7035,8 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                     continue
                 res = cv2.matchTemplate(mask, tpl, cv2.TM_CCOEFF_NORMED)
                 _, score, _, loc = cv2.minMaxLoc(res)
-                if _shadow_candidates is not None:
-                    _shadow_candidates.append((kind, (loc[0] + tw // 2, loc[1] + th // 2, score, tw, th)))
                 if kind not in result_best or score > result_best[kind][2]:
                     result_best[kind] = (loc[0] + tw // 2, loc[1] + th // 2, score, tw, th)
-        if _shadow_candidates is not None and not state.get("quit") and not state.get("paused"):
-            try:
-                _shadow.observe(screen, _shadow_ts, _shadow_candidates, relax(RESULT_THRESHOLD))
-                _shadow.audit_frame(screen, _shadow_ts, _shadow_candidates, relax(RESULT_THRESHOLD), _shadow_loot, threshold)
-            except Exception:
-                _shadow_lifecycle("close")
-                _shadow = None
         if frame is not None or time.time() >= end:
             break
         wait(LOOT_SCAN_STEP, scan=False)
@@ -7199,21 +7090,6 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
         if m[2] >= relax(RESULT_THRESHOLD) and (result is None or m[2] > result[1][2]):
             result = (kind, m)
 
-    if SAVE_LOOT_DEBUG and first_debug_frame is not None:
-        img = first_debug_frame
-        # Retain the actual image dimensions to support user-generated overrides.
-        h, w = img.shape[:2]
-        p = retry_anchor if retry_anchor is not None else w/2
-        cv2.rectangle(img, (max(0,int(p-w*.23)), int(h*.16)),
-                      (min(w-1,int(p+w*.23)), int(h*.90)), (150,150,150), 2)
-        for label, (cx, cy, score, tw, th) in loot_found.items():
-            cv2.rectangle(img, (cx-tw//2,cy-th//2), (cx+tw//2,cy+th//2), (0,255,0), 2)
-            cv2.putText(img, f"{label} {score:.2f}", (cx-tw//2,cy-th//2-6),
-                        cv2.FONT_HERSHEY_SIMPLEX, .5, (0,255,0), 1)
-        if result:
-            cx,cy,score,tw,th = result[1]
-            cv2.rectangle(img,(cx-tw//2,cy-th//2),(cx+tw//2,cy+th//2),(0,200,255),2)
-        cv2.imwrite(os.path.join(app_dir(), "last_end_scan.png"), img)
     return loot_found, result
 
 
@@ -9340,7 +9216,7 @@ def macro_main():
                         if not fast and (_result_templates or (loot_on and not low)):
                             show(retry_title, "Checking the result and loot..."
                                  if not low else "Checking the result...")
-                            loot_found, result = _shadow_mission_scan(
+                            loot_found, result = scan_end_screen(
                                 q, want_loot=loot_on and not low, want_result=True,
                                 retry_anchor=cx)
                             if _result_templates:
@@ -9351,7 +9227,6 @@ def macro_main():
                             notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)   # Discord stats embed (if on)
                         show(retry_title, "Verifying Retry before click...")
                         fresh = grab_screen()
-                        _audit_retry_ts = time.monotonic()
                         verified = find_retry(fresh)
                         if (not verified or not _retry_inside_panel(verified[0], fresh)
                                 or abs(verified[0][0] - cx) > 18
@@ -9361,20 +9236,9 @@ def macro_main():
                             need_start = True
                             after_retry = True
                             continue
-                        # Research audit only; compare the verified candidate crop without affecting the click.
-                        if (not fast and (_result_templates or (loot_on and not low)) and
-                                os.environ.get('THEBUMS_SHADOW_PILOT') == '1' and
-                                settings.get('recognition_mode') == 'standard' and not raid_counting() and
-                                not state.get('quit') and not state.get('paused')):
-                            try:
-                                if _shadow_pilot is not None:
-                                    _shadow_pilot.audit_retry(fresh, _audit_retry_ts, verified[0], min(THRESHOLD, ALT_RETRY_THRESHOLD))
-                            except Exception:
-                                pass
                         cx, cy, score, tw, th = verified[0]
                         abs_x, abs_y = frame_to_screen(cx, cy)
                         log(f"Clicking verified Retry (score {score:.3f})")
-                        save_click_debug(cx, cy, tw, th)
                         click_at(abs_x, abs_y, int(tw * _scale), int(th * _scale))
                         clicked_at = time.time()
                         state["retry_guard_until"] = time.monotonic() + AFTER_CLICK_DELAY + RETRY_GUARD_EXTRA
@@ -9450,7 +9314,6 @@ def macro_main():
         if settings["webhook"]["notify_error"]:
             notify_async(f"thebums stopped because of an error: {type(e).__name__}: {e}")
     finally:
-        _shadow_lifecycle("close")
         state["mission_t0"] = None
         try:session_history().end('user_stopped' if state.get('user_stopped') else 'unexpected_end')
         except OSError:pass
@@ -11219,7 +11082,7 @@ class App:
         upd.bind("<Enter>", lambda _e: upd.configure(fg=self.TEXT))
         upd.bind("<Leave>", lambda _e: upd.configure(fg=self.SUB))
         # Show the installed release immediately beside Updates (not the newest GitHub release).
-        tk.Label(left, text="v1.4.6", font=(App.FONT, 8), fg=self.SUB,
+        tk.Label(left, text="v1.4.7", font=(App.FONT, 8), fg=self.SUB,
                  bg=self.BG).pack(side="left", padx=(7, 0))
 
         self.reset_btn = tk.Label(foot, text="Reset stats", font=(App.FONT, 9),
@@ -13235,74 +13098,6 @@ class SettingsWindow(tk.Frame):
             ('Standard/OpenCV ACTIVE. Opt-in pending: ' if self.v_hybrid.get() else
              'Standard/OpenCV ACTIVE. ') + ai_message,
             color=App.SUB if active or ai_ready else '#fbbf24')
-        tk.Frame(f, height=1, bg=App.BORDER).pack(fill='x', pady=(10, 5))
-        self.v_shadow = tk.BooleanVar(value=os.environ.get('THEBUMS_SHADOW_PILOT') == '1')
-        self.check(f, 'AI Shadow Mode (research only)', self.v_shadow, self.on_shadow_toggle)
-        self.v_shadow_crops = tk.BooleanVar(value=os.environ.get('THEBUMS_SHADOW_CROPS') == '1')
-        self.check(f, 'Save disputed AI crops locally (opt in)', self.v_shadow_crops, self.on_shadow_crops_toggle)
-        self.shadow_status_hint = self.hint(f, '')
-        self.shadow_counts_hint = self.hint(f, '')
-        self.hint(f, 'Mission Terminal / Retry / Loot. Standard recognition, Fast Mode OFF. '
-                     'No AI actions. Optional narrow review crops only; local, not uploaded.')
-        self.flat_button(f, 'Open diagnostic logs', self.open_shadow_logs).pack(anchor='w', pady=(6,0))
-        self.refresh_shadow_status()
-
-    def on_shadow_toggle(self):
-        if running():
-            self.v_shadow.set(os.environ.get('THEBUMS_SHADOW_PILOT') == '1')
-            self.say('Stop the macro before switching Shadow Mode.', error=True)
-            return
-        os.environ['THEBUMS_SHADOW_PILOT'] = '1' if self.v_shadow.get() else '0'
-        if not self.v_shadow.get():
-            _shadow_lifecycle('close')
-        self.say('Shadow Mode enabled (research only).' if self.v_shadow.get() else 'Shadow Mode disabled.', good=True)
-
-    def on_shadow_crops_toggle(self):
-        if running():
-            self.v_shadow_crops.set(os.environ.get('THEBUMS_SHADOW_CROPS') == '1')
-            self.say('Stop the macro before switching crop collection.', error=True)
-            return
-        os.environ['THEBUMS_SHADOW_CROPS'] = '1' if self.v_shadow_crops.get() else '0'
-        _shadow_lifecycle('close')
-        self.say('Local research crop collection enabled.' if self.v_shadow_crops.get() else 'Local crop collection disabled.', good=True)
-
-    def refresh_shadow_status(self):
-        # No ONNX import or session initialization on the Tk thread.
-        try:
-            from aotr_shadow_pilot.telemetry import get_monitor
-            monitor = get_monitor()
-            stats = monitor.snapshot() if monitor else {}
-            enabled = os.environ.get('THEBUMS_SHADOW_PILOT') == '1'
-            available = importlib.util.find_spec('onnxruntime') is not None
-            model = os.path.join(getattr(sys, '_MEIPASS', app_dir()), 'aotr_shadow_pilot', 'onnx_research', 'terminal.onnx')
-            if not enabled: status = 'OFF'
-            elif settings.get('recognition_mode') != 'standard': status = 'Inactive: select Standard/OpenCV'
-            elif not available or not os.path.isfile(model): status = 'Unavailable: dependency or model missing'
-            elif stats.get('inference_error') or stats.get('init_error') or stats.get('audit_errors'): status = 'Error recorded; see diagnostic logs'
-            elif stats.get('onnx_completed') or stats.get('audit_inferred'): status = 'ONNX CPU inference observed'
-            else: status = 'Enabled; ONNX package/model present, awaiting inference'
-            self.shadow_status_hint.configure(text=status)
-            self.shadow_counts_hint.configure(text=(
-                'Frames: {0} | OpenCV certain: {1} | Routed: {2}\n'
-                'ONNX completed: {3} | Locator abstain: {4} | Confirmed: {5}\n'
-                'Errors: {6} | Log errors/dropped: {7}').format(
-                    stats.get('frame_seen',0),stats.get('cv_certain',0),stats.get('routed',0),
-                    stats.get('onnx_completed',0),stats.get('locator_abstain',0),stats.get('confirmed',0),
-                    stats.get('inference_error',0)+stats.get('init_error',0),
-                    stats.get('log_errors',0)+stats.get('log_dropped',0)) + '\nPaired audit: {} | ONNX: {} | Locator abstain: {} | Stale: {} | Errors: {}'.format(stats.get('audit_submitted',0),stats.get('audit_inferred',0),stats.get('audit_locator_abstain',0),stats.get('audit_stale',0),stats.get('audit_errors',0)) + '\n' + ' | '.join('{}: {}/{} ONNX'.format(task.title(),stats.get('audit_'+task+'_inferred',0),stats.get('audit_'+task+'_submitted',0)) for task in ('terminal','retry','loot')) + '\nReview crops: {} | Duplicates: {} | Storage errors: {} | Skipped: {}'.format(stats.get('audit_crop_saved',0),stats.get('audit_crop_duplicate',0),stats.get('audit_crop_storage_error',0),stats.get('audit_skipped',0)))
-        except Exception:
-            self.shadow_status_hint.configure(text='Diagnostic status unavailable')
-        self.shadow_status_hint.after(1500, self.refresh_shadow_status)
-
-    def open_shadow_logs(self):
-        try:
-            folder=os.path.join(data_dir(),'shadow_logs')
-            os.makedirs(folder,exist_ok=True)
-            if IS_WIN:os.startfile(folder)
-            else:subprocess.Popen(['open' if IS_MAC else 'xdg-open',folder])
-        except Exception:
-            self.say('Could not open diagnostic logs.',error=True)
-
     def on_hybrid_toggle(self):
         if running():
             self.v_hybrid.set(bool(settings.get('hybrid_opt_in')))
@@ -13831,7 +13626,6 @@ class SettingsWindow(tk.Frame):
                            selectcolor=App.LOGBG,activebackground=App.CARD,
                            activeforeground=App.TEXT).pack(anchor='w')
         self.flat_button(up,'Update History',self.show_update_history).pack(anchor='w',pady=8)
-        self.flat_button(up,'Export Diagnostics',lambda: export_user_diagnostics(self)).pack(anchor='w',pady=6)
         c = self.card(page, "THEME", "Pick a look - the whole app updates instantly.")
         grid = tk.Frame(c, bg=App.CARD)
         grid.pack(fill="x")
