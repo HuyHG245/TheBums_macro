@@ -52,6 +52,7 @@ class BloodSkillScheduler:
         self.female_dark_count = 0
         self.female_dark_at = None
         self.female_ack_frame_at = None
+        self.female_ack_expired = False
         self.female_fast_visual = bool(female_fast_visual)
         self.female_heat_lock = float(female_heat_lock)
         self.female_heat_unlock_at = now
@@ -288,25 +289,29 @@ class BloodSkillScheduler:
         self.last_event = None
         frame_at = now if observed_at is None else observed_at
         previous = self.female_last_observation
-        self.female_last_observation = frame_at
         if self.stage != 'await_first_dark' or not self.attempted:
             return False
         if self.female_press_at is None or frame_at < self.female_press_at:
             return False
-        if observed_at is not None and (frame_at > now or now - frame_at > self.female_ack_ready_gap):
-            hud, heatwave = False, None
         if self.female_ack_frame_at is not None and frame_at <= self.female_ack_frame_at:
             return False
+        if observed_at is not None and (frame_at > now or now - frame_at > self.female_ack_ready_gap):
+            hud, heatwave = False, None
+            frame_at = now
+        self.female_last_observation = frame_at
         self.female_ack_frame_at = frame_at
-        if (self.female_ack_window is not None and
+        if (not self.female_ack_expired and self.female_ack_window is not None and
                 frame_at - self.female_press_at > self.female_ack_window):
-            if self.female_retry_safe:
-                self.last_event = 'Heatwave: ACK window expired; old cooldown cannot confirm a new activation'
+            self.last_event = 'Heatwave: ACK window expired; rechecking Ready'
+            self.female_ack_expired = True
             self.female_retry_safe = False
+            self.female_ready_since = None
+            self.female_ready_frames = 0
             self.female_dark_count = 0
             self.female_dark_at = None
-            return False
-        if hud and heatwave is False:
+        if hud and heatwave is False and not self.female_ack_expired:
+            self.female_ready_since = None
+            self.female_ready_frames = 0
             required = self.female_repeat_ack_frames if self.confirmed_activations else 1
             if (self.female_dark_at is None or
                     frame_at - self.female_dark_at > self.female_ack_ready_gap):
@@ -329,19 +334,31 @@ class BloodSkillScheduler:
         ambiguous = self.female_dark_count > 0
         self.female_dark_count = 0
         self.female_dark_at = None
-        if (ambiguous or not hud or heatwave is None or previous is None
-                or not 0 <= frame_at - previous <= self.female_ack_ready_gap):
+        interrupted = (ambiguous or not hud or heatwave is not True or previous is None
+                       or not 0 <= frame_at - previous <= self.female_ack_ready_gap)
+        if interrupted:
             if self.female_retry_safe:
-                self.last_event = 'Heatwave: observation interrupted; retry inhibited until verified cooldown or uncertainty guard expiry'
+                self.last_event = 'Heatwave: observation interrupted; waiting for fresh Ready evidence'
             self.female_retry_safe = False
+            self.female_ready_since = None
+            self.female_ready_frames = 0
+        # A confirmed cooldown alone starts the 40s lock. After ACK loss,
+        # recover using fresh, distinct Ready frames, not another 40s timer.
+        if not self.female_retry_safe and hud and heatwave is True:
+            if self.female_ready_since is None:
+                self.female_ready_since = frame_at
+            self.female_ready_frames += 1
+            if (self.female_ready_frames >= 2 and
+                    frame_at - self.female_ready_since >= 1.0):
+                self.female_retry_safe = True
+                self.last_event = 'Heatwave: fresh Ready reverified after ACK loss; retry allowed'
         return False
 
     def _observe_female_timed(self, now, hud, heatwave, seismic, skill3, observed_at=None):
         """Female only: lock on first verified post-key cooldown observation.
 
-        Retry only with uninterrupted ready evidence. After observation loss,
-        keep an uncertainty guard for 40s from the last attempted press; this
-        is not a confirmed activation or a replacement for the cooldown lock.
+        After observation loss, reverify Ready on two distinct frames over
+        at least one second. Never start a lock without a confirmed ACK.
         """
         self.observe_female_heat_ack(now, hud=hud, heatwave=heatwave, observed_at=observed_at)
         if not hud:
@@ -350,13 +367,6 @@ class BloodSkillScheduler:
         if self.stage == 'heat_locked' and now >= self.female_heat_unlock_at:
             self.stage = 'activation_pending'
             self.last_event = 'Heatwave: lock expired; waiting for verified Ready'
-        if (self.stage == 'await_first_dark' and not self.female_retry_safe
-                and self.female_press_at is not None
-                and now >= self.female_press_at + self.female_heat_lock
-                and heatwave is True):
-            self.stage = 'activation_pending'
-            self.attempted = False
-            self.last_event = 'Heatwave: uncertainty guard elapsed; verified Ready, new attempt allowed'
         if self.female_fast_visual:
             # A positively observed cooldown re-arms the corresponding skill.
             # Unknown and HUD loss never re-arm, and an unchanged Ready stays
@@ -372,7 +382,9 @@ class BloodSkillScheduler:
                        (not self.female_visual_three or skill3 is True))
         heat_eligible = ((self.stage == 'activation_pending' or
                           (self.stage == 'await_first_dark' and self.female_retry_safe))
-                         and heatwave is True and now >= self.retry_at)
+                         and heatwave is True and not self.female_dark_count
+                         and (observed_at is None or 0 <= now - observed_at <= self.female_ack_ready_gap)
+                         and now >= self.retry_at)
         if self.female_heat_priority:
             # Opening: no lower skill until a real post-key dark frame confirms
             # the first Heatwave. Later: an eligible Ready Heatwave always wins;
@@ -508,6 +520,9 @@ class BloodSkillScheduler:
                 self.female_dark_count = 0
                 self.female_dark_at = None
                 self.female_ack_frame_at = None
+                self.female_ack_expired = False
+                self.female_ready_since = None
+                self.female_ready_frames = 0
                 self.female_last_observation = now
                 self.retry_at = now + self.retry_interval
                 self.heat.invalidate()
