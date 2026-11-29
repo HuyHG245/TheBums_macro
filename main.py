@@ -190,7 +190,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.4.3"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.4.4"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -758,12 +758,14 @@ CONFIG_FIELDS[ATTACK_BLOOD_KEY] = [
 # Retain the Female Raid settings key and its existing chest coordinates.
 _female_chest_fields = [f for f in CONFIG_FIELDS["Female Raid"] if f[0] in _ATTACK_SHARED_FIELDS]
 _female_keys = {f[0] for f in _female_chest_fields}
-CONFIG_FIELDS["Female Raid"] = _female_chest_fields + [
+CONFIG_FIELDS["Female Raid"] = [f for f in (_female_chest_fields + [
     f for f in CONFIG_FIELDS[ATTACK_BLOOD_KEY] if f[0] not in _female_keys
-]
+]) if f[0] not in ("skill1_interval", "skill5_interval")]
+# Female: Skill 1 disabled; Skills 3/5 use visual readiness, not fixed timers.
+# Female Heatwave: verified cooldown -> 40s monotonic lock -> visual Ready retry.
 CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.items()}
 # fields that live in Settings > Macros instead of the Edit configs window (still saved in the same place)
-CONFIG_HIDDEN = {"Female Raid": ("chest1", "chest2"),
+CONFIG_HIDDEN = {"Female Raid": ("chest1", "chest2", "skill3_interval"),
                  "Attack Titan Raid": ("chest1", "chest2"),
                  ATTACK_BLOOD_KEY: ("chest1", "chest2")}
 CONFIG_BADGES = dict(FAMILY_BADGES, Movement=("M", "#a78bfa", "#1a1033"))   # purple M
@@ -773,7 +775,7 @@ CONFIG_INFO = {
     "Universal": "Used while the Universal abilities are selected.",
     OUTSKIRTS_FRITZ_KEY: "Fritz skills with Universal movement. Extra Skill 3 animation wait is editable here.",
     "Blood Awakening": "Used while the Blood Awakening abilities are selected.",
-    "Female Raid": "Forward Dash, wait 2 seconds, then Colossal Shift. Chest locations are set in Settings > Macros.",
+    "Female Raid": "Acoustic Shells HUD -> immediate Skill 5 Shift -> Colossal combat. Chest locations are set in Settings > Macros.",
     "Attack Titan Raid": "Attack Titan Raid Fritz (Not Recommended). Colossal chest spots are set in Settings > Macros.",
     ATTACK_BLOOD_KEY: "Acoustic Shells (Skill 2), wait 1.5 seconds, Shift (Skill 5), and Colossal combat.",
 }
@@ -1132,7 +1134,7 @@ STEP_NAMES = ["Ability 2", "Dashing", "Strafe", "Ability 3",
 ATTACK_STEP_NAMES = ["Right Dashes", "Fritz opening skills", "Fritz positioning", "Colossal Shift", "Opening chests", "Clicking retry"]
 ATTACK_BLOOD_STEP_NAMES = ["Acoustic Shells", "Wait 1.5 s", "Colossal Shift", "Colossal combat", "Opening chests", "Clicking retry"]
 
-RAID_STEP_NAMES = ["Forward Dash", "Wait 2 s", "Colossal Shift", "Colossal combat",
+RAID_STEP_NAMES = ["Acoustic Shells", "Ready to Shift", "Colossal Shift", "Colossal combat",
                    "Opening chests", "Clicking retry"]
 
 
@@ -4513,6 +4515,8 @@ def _watchdog_scan_retry(frame_number):
         return False
     if state.get('mission_t0') is None:
         return True
+    if settings["family"] == "Female Raid":
+        return True  # exact passive safety scan on every captured frame
     return frame_number % 2 == 0
 
 # Loaded lazily, only in opt-in Beta. Neither model nor onnxruntime is required
@@ -4690,7 +4694,9 @@ def extra_failsafe_recover():
     def handoff(frame):
         if (image_rc.find_leave_disconnect(frame) or
                 image_rc.find_roblox_home_game(frame) or
-                image_rc.find_roblox_game_play(frame)):
+                image_rc.find_roblox_game_play(frame) or
+                (settings["reconnect"].get("method") == "image" and
+                 image_rc.find_roblox_home_shell(frame))):
             return True
         if _disconnect_template is not None:
             return bool(image_rc.find_scaled_reconnect(frame, _disconnect_template.get("normal")) or
@@ -5197,6 +5203,7 @@ def toggle_pause():
     if not running():
         return
     state["paused"] = not state["paused"]
+    _shadow_lifecycle("pause" if state["paused"] else "resume")
     if state["paused"]:
         ev.put(("status", "paused"))
         log("Paused")
@@ -5218,6 +5225,7 @@ def request_stop():
         if running():
             state["quit"] = True
             state["paused"] = False
+            _shadow_lifecycle("stop")
             ev.put(("stopping",))   # hide the mini bar now, not when the worker has finished
 
 
@@ -5694,14 +5702,31 @@ _retry_scans = 0
 def _match_retry(screen, scales):
     """retry_text.png first, then alt_retry_button.png, at the given template sizes.
     Returns (match, quality, size) or None. size = how much bigger/smaller than the picture."""
-    found = find_quality_template(screen, _retry_template, THRESHOLD, scales)
+    # Female Raid accepts Retry only in _retry_inside_panel(). Search that
+    # region plus sufficient template/offset padding, not the entire screen.
+    # Keep exact BGR matching and translate the result back to frame coordinates.
+    def probe(templates, threshold, offset=0):
+        if settings["family"] != "Female Raid" or not templates:
+            return find_quality_template(screen, templates, threshold, scales)
+        h, w = screen.shape[:2]
+        factor = max(scales or SCALES)
+        padx = max(int((tpl.shape[1] + abs(offset))*factor)+2 for tpl in templates.values())
+        pady = max(int(tpl.shape[0]*factor)+2 for tpl in templates.values())
+        x0, y0 = max(0,int(.40*w)-padx), max(0,int(.56*h)-pady)
+        x1, y1 = min(w,int(.79*w)+padx+1), min(h,int(.94*h)+pady+1)
+        hit = find_quality_template(screen[y0:y1,x0:x1], templates, threshold, scales)
+        if not hit:
+            return None
+        (x,y,score,tw,th), quality = hit
+        return (x+x0,y+y0,score,tw,th),quality
+    found = probe(_retry_template, THRESHOLD)
     if found and found[0][2] < THRESHOLD:
         found = None
     if found:
         match, quality = found
         return match, quality, match[3] / _retry_template[quality].shape[1]
     for templates, dx in _alt_retry_templates:
-        alt = find_quality_template(screen, templates, ALT_RETRY_THRESHOLD, scales)
+        alt = probe(templates, ALT_RETRY_THRESHOLD, dx)
         if alt and alt[0][2] >= ALT_RETRY_THRESHOLD:
             (cx, cy, score, w, h), quality = alt
             size = w / templates[quality].shape[1]
@@ -5844,6 +5869,7 @@ def _retry_watch_worker(stop):
                 if _monitor is None:
                     continue
                 try:
+                    captured_at = time.monotonic()
                     frame = _retry_watch_capture(scout)
                     n += 1
                     # A single capture feeds both passive observers.
@@ -5875,7 +5901,14 @@ def _retry_watch_worker(stop):
                     retry_scan = _watchdog_scan_retry(n)
                     found = (_retry_watch_match(frame, n) if frame is not None and retry_scan
                              else None)
+                    if (frame is not None and retry_scan and not stop.is_set()
+                            and settings["family"] == "Female Raid"):
+                        # Freshness is measured from capture, not from the end
+                        # of a potentially slow matcher. A fault cannot extend it.
+                        state["female_exact_retry_at"] = captured_at
                 except Exception as e:  # screenshot interruptions should never stop the real macro
+                    if not stop.is_set():
+                        state.pop("female_exact_retry_at", None)
                     if n % 20 == 0:
                         log(f"Retry watchdog temporarily unable to read screen: {type(e).__name__}")
                     seen, consecutive = None, 0
@@ -5918,6 +5951,7 @@ def stop_retry_watchdog():
         _retry_watch_stop.set()
     _retry_watch_stop = None
     _retry_watch_thread = None
+    state.pop("female_exact_retry_at", None)
     with _retry_watch_lock:
         _retry_watch_hit = None
     _reset_shared_scan()
@@ -5934,7 +5968,36 @@ def cached_retry_hit():
     return None
 
 
-def scan_for_retry(check_grab=True):
+def female_retry_needs_exact(screen):
+    """Screen a narrow panel only when a recent exact passive scan is healthy.
+
+    Coarse negative evidence alone is not sufficient when the watchdog is
+    unavailable, stale, or Hybrid Beta is enabled. Full verification is still
+    required for every positive candidate and all terminal/recovery paths.
+    """
+    stamp = state.get("female_exact_retry_at")
+    if (settings.get("recognition_mode") == "hybrid_beta" or stamp is None
+            or time.monotonic()-stamp > 2.5 or time.monotonic()-stamp < 0
+            or _retry_watch_thread is None or not _retry_watch_thread.is_alive()):
+        return True
+    h,w=screen.shape[:2]
+    scales=RETRY_SCALES if abs(_scale-1.)>.01 else SCALES
+    factor=max(scales)
+    for templates, offset, threshold in ((_retry_template or {},0,THRESHOLD),
+            *((tpl,dx,ALT_RETRY_THRESHOLD) for tpl,dx in _alt_retry_templates)):
+        if not templates:
+            continue
+        padx=max(int((t.shape[1]+abs(offset))*factor)+2 for t in templates.values())
+        pady=max(int(t.shape[0]*factor)+2 for t in templates.values())
+        bounds=(max(0.,.40-padx/w),max(0.,.56-pady/h),min(1.,.79+padx/w),min(1.,.94+pady/h))
+        # Conservative screening threshold below exact threshold; no action
+        # can be initiated from this result alone.
+        if locate_raid_fast(screen,templates,bounds,threshold-.08,tuple(scales)):
+            return True
+    return False
+
+
+def scan_for_retry(check_grab=True, *, fast_screening=False):
     """Look for the end of the mission once (and for a grab). Raises RetryFound if it is there.
     The end of the mission is the retry button."""
     global _last_scan
@@ -5942,6 +6005,8 @@ def scan_for_retry(check_grab=True):
     screen = passive_scan_screen()
     if check_grab:
         check_grabbed(screen)
+    if fast_screening and not female_retry_needs_exact(screen):
+        return
     found = find_retry(screen)
     if found and _retry_inside_panel(found[0], screen):
         # Fast Mode may shorten scan intervals but NEVER bypass confirmation.
@@ -6406,7 +6471,52 @@ def image_reconnect_rejoin(reason):
                 image_rc.find_leave_disconnect(frame) is not None)
     def click(match):
         px, py=frame_to_screen(match.x,match.y)
+        if getattr(match, 'source', '') == 'opencv_stalled_reconnect':
+            # A fallback must never target another foreground application.
+            if state.get('quit'):
+                raise SystemExit
+            if state.get('paused') or not IS_WIN or _background_run_enabled:
+                raise image_rc.ReconnectError('Stalled Reconnect Leave requires foreground Windows Roblox')
+            pydirectinput.moveTo(px,py)
+            if (state.get('quit') or state.get('paused') or not chest_pointer_safe(px,py)):
+                raise image_rc.ReconnectError('Stalled Reconnect Leave blocked: Roblox focus/target changed')
+            pydirectinput.click()
+            log('Image Reconnect: clicked verified Leave after stalled Reconnect')
+            return
         click_middle(px,py)
+    def scroll_home(hit):
+        # Verified Home heading only; never click a clipped card.
+        check()
+        if state.get('quit') or state.get('paused'):
+            raise image_rc.ReconnectError('Stopped/paused before Home scroll')
+        if not IS_WIN or _background_run_enabled:
+            raise image_rc.ReconnectError('Home scroll requires foreground Windows Roblox')
+        try:
+            from ctypes import wintypes as wt
+            target = _BackgroundRobloxWindow()
+            hwnd = target.bind()
+            u = target.u
+            u.WindowFromPoint.argtypes = [wt.POINT]
+            u.WindowFromPoint.restype = ctypes.c_void_p
+            u.GetAncestor.argtypes = [ctypes.c_void_p, wt.UINT]
+            u.GetAncestor.restype = ctypes.c_void_p
+            px, py = frame_to_screen(hit.x, hit.y)
+            def safe():
+                under = u.WindowFromPoint(wt.POINT(px, py))
+                return (not state.get('quit') and not state.get('paused')
+                        and not target.unfocused() and under
+                        and u.GetAncestor(under, 2) == hwnd)
+            if not safe():
+                raise image_rc.ReconnectError('Roblox Home not foreground or scroll point occluded')
+            pydirectinput.moveTo(px, py)
+            if not safe():
+                raise image_rc.ReconnectError('Roblox Home focus changed before scroll')
+            u.mouse_event(0x0800, 0, 0, ctypes.c_ulong(-240).value, 0)
+            log('Image Reconnect: verified Home; scrolling Continue to reveal AOT:R')
+        except image_rc.ReconnectError:
+            raise
+        except Exception as exc:
+            raise image_rc.ReconnectError('Home scroll unavailable: '+type(exc).__name__) from exc
     def enter_code(code):
         # In Background Beta, pause AT the unsafe input step, not at Settings.
         if _background_run_enabled:
@@ -6430,6 +6540,7 @@ def image_reconnect_rejoin(reason):
             # This callback runs only after the verified Raid START click.
             return raid_start_ready(frame, reconnect=True)
         return bool(_start_template and find_quality_template(frame,_start_template,START_THRESHOLD))
+    reconnect_pending = False
     try:
         for attempt in range(1, RECONNECT_MAX_ATTEMPTS+1):
             log(f'Image Reconnect: route attempt {attempt}/{RECONNECT_MAX_ATTEMPTS}')
@@ -6437,6 +6548,14 @@ def image_reconnect_rejoin(reason):
                 # When the Roblox reconnect prompt is visible, press it first.
                 # If already at the slot screen, resume from that known screen.
                 frame=capture()
+                if reconnect_pending:
+                    log('Image Reconnect: previous click unresolved; checking Home/Slot A or verified Leave')
+                    image_rc.RobloxLeaveNavigator(
+                        matcher,capture,click,check,_image_reconnect_progress,
+                        scroll_home=scroll_home
+                    ).wait_after_reconnect()
+                    reconnect_pending = False
+                    frame=capture()
                 # New Leave-only disconnect: leave Roblox's error modal, pick
                 # the AOT:R game from Home, press Play, then use the existing
                 # verified Slot A -> selected-server route unchanged.
@@ -6447,7 +6566,8 @@ def image_reconnect_rejoin(reason):
                         and not leave_hit and not matcher.find(frame, 'reconnect')
                         and not matcher.slot_a_select(frame)
                         and not image_rc.find_roblox_home_game(frame)
-                        and not image_rc.find_roblox_game_play(frame)):
+                        and not image_rc.find_roblox_game_play(frame)
+                        and not image_rc.find_roblox_home_shell(frame)):
                     log('Chest Recovery: no Disconnect dialog; performing a real game relaunch')
                     reconnect_launch(reason)
                     frame = capture()
@@ -6456,9 +6576,11 @@ def image_reconnect_rejoin(reason):
                     log('Image Reconnect: Error 256 detected; using Leave -> game Play -> Slot A')
                 if (leave_hit or
                         image_rc.find_roblox_home_game(frame) or
-                        image_rc.find_roblox_game_play(frame)):
+                        image_rc.find_roblox_game_play(frame) or
+                        image_rc.find_roblox_home_shell(frame)):
                     image_rc.RobloxLeaveNavigator(
-                        matcher,capture,click,check,_image_reconnect_progress
+                        matcher,capture,click,check,_image_reconnect_progress,
+                        scroll_home=scroll_home
                     ).run(first_frame=frame)
                     frame=capture()
                 hit=matcher.find(frame,'reconnect')
@@ -6480,17 +6602,12 @@ def image_reconnect_rejoin(reason):
                     hit=fresh_hit
                     _image_reconnect_progress(0,10,'Reconnect','Clicking',attempt)
                     click(hit)
-                    # Allow the button time to disappear and the slot page to load.
-                    expiry=time.monotonic()+85
-                    while time.monotonic()<expiry:
-                        check()
-                        f=capture()
-                        if matcher.slot_a_select(f):break
-                        if image_rc.find_leave_disconnect(f):
-                            raise image_rc.NewDisconnect('Leave dialog appeared after Reconnect')
-                        time.sleep(.45)
-                    else:
-                        raise image_rc.ReconnectError('Slot A did not load after Reconnect')
+                    reconnect_pending = True
+                    image_rc.RobloxLeaveNavigator(
+                        matcher,capture,click,check,_image_reconnect_progress,
+                        scroll_home=scroll_home
+                    ).wait_after_reconnect()
+                    reconnect_pending = False
                 flow=image_rc.ImageReconnectFlow(
                     matcher,capture,click,check,disconnect,_image_reconnect_progress,
                     enter_code,mission_ready,
@@ -6593,7 +6710,7 @@ def stop_reconnect_watchdog():
 
 
 
-def tick(scan_retry=True):
+def tick(scan_retry=True, *, defer_raid_skip=False):
     """Handles stop/pause/rescue and consumes the passive Retry observer without input delay."""
     if state["quit"]:
         raise SystemExit
@@ -6639,7 +6756,7 @@ def tick(scan_retry=True):
         if (t0 is not None and settings["family"] in COLOSSAL_RAIDS
                 and not state.get("retry_processing") and not state.get("reconnecting")):
             raid_runtime_recovery_check()
-        if (settings["family"] in COLOSSAL_RAIDS and not state.get("retry_processing")
+        if (not defer_raid_skip and settings["family"] in COLOSSAL_RAIDS and not state.get("retry_processing")
                 and not state.get("reconnecting") and not state.get("rescuing")
                 and not (t0 is not None and state.get("raid_chest_active"))
                 and not state.get("raid_terminal_wait")):
@@ -6652,12 +6769,16 @@ def tick(scan_retry=True):
                 and settings["family"] != "Female Raid" and settings["family"] not in ATTACK_FAMILIES    # raid routines manage retry
                 and time.time() - t0 > (state.get("fs2_timeout") or mission_timeout())):
             rescue_clicks()
-        if _raid["active"] and not _raid["in_raid_wait"] and not state["rescuing"]:
+        if (not defer_raid_skip and _raid["active"] and not _raid["in_raid_wait"]
+                and not state["rescuing"]):
             raid_skip_poll()        # the skip button is watched during every other raid action too
         interval = FAST_SCAN_INTERVAL if tv(settings["family"], "fast_mode") else SCAN_INTERVAL
         if time.time() - _last_scan >= interval and not state.get("retry_processing") \
                 and time.monotonic() >= state.get("retry_guard_until", 0.0):
-            scan_for_retry()     # original scanner stays as a fallback and handles Grab detection
+            if defer_raid_skip and settings["family"] == "Female Raid":
+                scan_for_retry(fast_screening=True)
+            else:
+                scan_for_retry()  # full scanner stays as a fallback and handles Grab detection
 
 
 def wait(seconds, scan=True):
@@ -6672,11 +6793,26 @@ def wait(seconds, scan=True):
 
 # ----------------------------- inputs -----------------------------------
 def tap(key):
-    pydirectinput.keyDown(key)
+    # In native Female combat the outer loop already checks stop/retry/
+    # disconnect/failsafe. Do not hold a toggle key down through an expensive
+    # screenshot/matcher inside wait(). Keep ordinary tap semantics elsewhere.
+    fast_raid_key = (settings["family"] == "Female Raid"
+                     and key in (KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)
+                     and not any(state.get(k) for k in ("reconnecting", "rescuing",
+                                 "retry_processing", "raid_chest_active", "raid_terminal_wait")))
+    if fast_raid_key and (state.get("quit") or state.get("paused")):
+        tick(scan_retry=False)
+    down_result = pydirectinput.keyDown(key)
     try:
-        wait(random.uniform(0.03, 0.07), scan=False)   # raises SystemExit when stopped
+        if fast_raid_key:
+            time.sleep(.04)  # input hold, not a recognition polling interval
+        else:
+            wait(random.uniform(0.03, 0.07), scan=False)
     finally:
-        pydirectinput.keyUp(key)   # never leave the key held down (it breaks the hotkeys)
+        up_result = pydirectinput.keyUp(key)
+    if fast_raid_key and (state.get("quit") or state.get("paused")):
+        tick(scan_retry=False)
+    return down_result is not False and up_result is not False
 
 
 def release_all_keys():
@@ -6738,8 +6874,61 @@ def gold_mask(bgr):
 _loot_fix_log = {"size": None}
 
 
+_shadow_pilot = None
+
+
+def _shadow_lifecycle(action):
+    global _shadow_pilot
+    if _shadow_pilot is None:
+        return
+    try:
+        if action == 'close':
+            if _shadow_pilot.close():
+                _shadow_pilot = None
+        else:
+            getattr(_shadow_pilot, action)()
+    except Exception:
+        pass  # diagnostics must never interrupt legacy behavior
+
+
+def _shadow_mission_scan(*args, **kwargs):
+    global _shadow_pilot
+    if (os.environ.get('THEBUMS_SHADOW_PILOT') != '1' or
+            settings.get('recognition_mode') != 'standard' or raid_counting() or
+            state.get('quit') or state.get('paused')):
+        return scan_end_screen(*args, **kwargs)
+    pilot = None
+    monitor = None
+    try:
+        from aotr_shadow_pilot.telemetry import get_monitor
+        monitor = get_monitor(os.path.join(data_dir(), 'shadow_logs'))
+        if _shadow_pilot is not None and _shadow_pilot.unavailable:
+            _shadow_lifecycle('close')
+        if _shadow_pilot is None:
+            from aotr_shadow_pilot.pilot import Pilot
+            _shadow_pilot = Pilot(heading_mode=True, telemetry=monitor, paired_audit=True, collect_crops=os.environ.get("THEBUMS_SHADOW_CROPS") == "1")
+        if _shadow_pilot.begin():
+            pilot = _shadow_pilot
+    except Exception as exc:
+        if monitor is not None:
+            monitor.record('init_error',error_type=type(exc).__name__)
+        _shadow_lifecycle('close')
+    if pilot is None:
+        return scan_end_screen(*args, **kwargs)
+    try:
+        return scan_end_screen(*args, _shadow=pilot, **kwargs)
+    finally:
+        try:
+            stats, observations = pilot.finish()
+            log('Shadow Terminal (research only): ' + repr(stats))
+            for observation in observations:
+                log('Shadow Terminal frame/cv/ai/confidence/temporal/reason: ' + repr(observation))
+        except Exception:
+            _shadow_lifecycle('close')
+
+
 def scan_end_screen(quality="normal", want_loot=True, want_result=True,
-                    scan_time=None, frame=None, retry_anchor=None):
+                    scan_time=None, frame=None, retry_anchor=None, _shadow=None):
     """Scan the result screen without matching loot icons anywhere on the desktop.
 
     Loot is searched only in the central game result area, not the app's own
@@ -6769,6 +6958,9 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
     first_debug_frame = None
     while True:
         screen = frame if frame is not None else grab_screen()
+        _shadow_ts = time.monotonic() if _shadow is not None and frame is None else None
+        _shadow_candidates = [] if _shadow_ts is not None else None
+        _shadow_loot = [] if _shadow_ts is not None else None
         frames += 1
         if first_debug_frame is None and SAVE_LOOT_DEBUG:
             first_debug_frame = screen.copy()
@@ -6796,6 +6988,11 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                     best, size = cand, cand_size
                 elif cand and (uncertain is None or cand[2] > uncertain[0][2]):
                     uncertain = (cand, cand_size)
+            if _shadow_loot is not None:
+                audit_hit = best if best is not None else (uncertain[0] if uncertain is not None else None)
+                if audit_hit is not None:
+                    ax, ay, asc, aw, ah = audit_hit
+                    _shadow_loot.append((kind, (ax+x0, ay+y0, asc, aw, ah)))
             # No AI shortcut in the one-frame fast path; a successful AI-assisted
             # loot observation still needs to appear in two consecutive captures.
             if best is None and frame is None and uncertain is not None:
@@ -6827,8 +7024,17 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                     continue
                 res = cv2.matchTemplate(mask, tpl, cv2.TM_CCOEFF_NORMED)
                 _, score, _, loc = cv2.minMaxLoc(res)
+                if _shadow_candidates is not None:
+                    _shadow_candidates.append((kind, (loc[0] + tw // 2, loc[1] + th // 2, score, tw, th)))
                 if kind not in result_best or score > result_best[kind][2]:
                     result_best[kind] = (loc[0] + tw // 2, loc[1] + th // 2, score, tw, th)
+        if _shadow_candidates is not None and not state.get("quit") and not state.get("paused"):
+            try:
+                _shadow.observe(screen, _shadow_ts, _shadow_candidates, relax(RESULT_THRESHOLD))
+                _shadow.audit_frame(screen, _shadow_ts, _shadow_candidates, relax(RESULT_THRESHOLD), _shadow_loot, threshold)
+            except Exception:
+                _shadow_lifecycle("close")
+                _shadow = None
         if frame is not None or time.time() >= end:
             break
         wait(LOOT_SCAN_STEP, scan=False)
@@ -6957,8 +7163,9 @@ def recover_retry_while_waiting(found):
             _retry_watch_hit = None
         click_at(x, y, int(tw * _scale), int(th * _scale))
         state["retry_guard_until"] = time.monotonic() + AFTER_CLICK_DELAY + RETRY_GUARD_EXTRA
-        hands_off_wait(AFTER_CLICK_DELAY)
-        wait_for_icon_gone()
+        if settings["family"] != "Female Raid":
+            hands_off_wait(AFTER_CLICK_DELAY)
+            wait_for_icon_gone()
     finally:
         state["retry_processing"] = False
 
@@ -6972,6 +7179,7 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
     set_step(-1)
     raid = raid_counting()
     attack_mode = settings["family"] in COLOSSAL_RAIDS
+    female = settings["family"] == "Female Raid"
     start_note = "Looking for acoustic_shells.png (Skill 2)" if attack_mode else ("Looking for the skip button / raid_start.png" if raid else "Looking for the ability 2 icon")
     show("Waiting for the raid" if raid else "Waiting for the mission", start_note)
     log("Waiting for the raid: " + start_note if raid else "Waiting for the mission to start")
@@ -6979,7 +7187,10 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
     background_warned = False
     while True:
         try:
-            tick(scan_retry=scan_retry)
+            if female:
+                tick(scan_retry=scan_retry, defer_raid_skip=True)
+            else:
+                tick(scan_retry=scan_retry)
         except RetryFound as found:
             if not after_retry:
                 raise
@@ -7010,10 +7221,10 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             background_warned = False
         fast = tv(settings["family"], "fast_mode")
         # Suppress stale HUD icons during the transition from result screen to the next raid.
-        if after_retry and time.monotonic() < state.get("retry_guard_until", 0.0):
+        if not female and after_retry and time.monotonic() < state.get("retry_guard_until", 0.0):
             time.sleep(0.1)
             continue
-        if start_marker_visible():
+        if (raid_start_ready(grab_screen(), continuous=True) if female else start_marker_visible()):
             if raid:
                 log(f"{FAMILY_LABELS[settings['family']]}: acoustic_shells.png detected" if attack_mode else "Raid started (skip button or raid_start.png seen)")
                 return
@@ -7021,7 +7232,8 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             if not fast:
                 wait(START_SETTLE_DELAY, scan=False)    # fast mode: not a moment is wasted
             return
-        time.sleep(FAST_START_POLL if fast else 0.2)
+        if not female:
+            time.sleep(FAST_START_POLL if fast else 0.2)
 
 
 def hands_off_wait(seconds):
@@ -7227,7 +7439,7 @@ def shift_sequence(fam=None):
 
 
 # ---------------------------- the routine -------------------------------
-from raid_vision import locate as locate_raid_control, locate_skip, ColossalHUD
+from raid_vision import locate as locate_raid_control, locate_skip, ColossalHUD, locate_chest_button, locate_raid_fast
 
 
 def raid_find(kind, screen):
@@ -7254,6 +7466,10 @@ def attack_titan_start_icon_visible(frame):
     templates = _attack_start_template or {}
     if not templates:
         return False
+    if settings["family"] == "Female Raid":
+        return locate_raid_fast(frame, templates, (.20,.57,.85,1.),
+                                relax(ATTACK_START_THRESHOLD),
+                                (.55,.65,.75,.85,1.,1.10,1.20), acoustic=True) is not None
     h, w = frame.shape[:2]
     x0, x1, y0 = int(w * 0.20), int(w * 0.85), int(h * 0.57)
     roi = frame[y0:, x0:x1]
@@ -7272,8 +7488,25 @@ def attack_titan_start_icon_visible(frame):
     return False
 
 
-def raid_start_ready(frame, reconnect=False):
+def raid_start_ready(frame, reconnect=False, continuous=False):
     """Shared normal/reconnect raid gate; only the post-START callback may skip here."""
+    if continuous and settings["family"] == "Female Raid":
+        # Scan both controls every captured frame. Only run the costly Retry
+        # overlay guard when there is positive evidence that could send input.
+        strong = raid_skip_text(frame)
+        weak = not strong and legacy_raid_skip(frame)
+        acoustic = not (strong or weak) and attack_titan_start_icon_visible(frame)
+        if not (strong or weak or acoustic):
+            _attack_skip["streak"] = 0
+            return False
+        retry = find_retry(frame) if female_retry_needs_exact(frame) else None
+        if retry:
+            cx, cy = retry[0][:2]
+            h,w = frame.shape[:2]
+            if .20*w < cx < .82*w and .48*h < cy < .96*h:
+                return False
+        attack_titan_auto_skip(frame, observation=(strong,weak))
+        return bool(acoustic)
     retry = find_retry(frame)
     if retry:
         cx, cy = retry[0][:2]
@@ -7747,23 +7980,31 @@ def warn_raid_config():
 _attack_skip = {"next_scan": 0.0, "last_press": 0.0, "streak": 0, "busy": False}
 
 
-def attack_titan_auto_skip(frame=None):
+def attack_titan_auto_skip(frame=None, observation=None):
     """Press on the first strong text match; debounce weaker legacy matches."""
     if _attack_skip["busy"] or not tv(settings["family"], "auto_skip_cutscene"):
         return False
     now = time.monotonic()
-    if now < _attack_skip["next_scan"]:
+    continuous = settings["family"] == "Female Raid" and observation is not None
+    if not continuous and now < _attack_skip["next_scan"]:
         return False
     _attack_skip["next_scan"] = now + .075
-    frame = grab_screen() if frame is None else frame
-    strong = raid_skip_text(frame)
-    if not strong and not legacy_raid_skip(frame):
+    if observation is None:
+        frame = grab_screen() if frame is None else frame
+        strong = raid_skip_text(frame)
+        weak = not strong and legacy_raid_skip(frame)
+    else:
+        strong, weak = observation
+    if not strong and not weak:
         _attack_skip["streak"] = 0
         return False
     _attack_skip["streak"] += 1
     _attack_skip["last_seen"] = time.monotonic()
+    first_verified = (continuous and now - _attack_skip["last_press"] >= .12
+                      and (bool(strong) and _attack_skip["streak"] == 1
+                           or not strong and _attack_skip["streak"] == 2))
     if ((strong or _attack_skip["streak"] >= 2)
-            and now - _attack_skip["last_press"] >= float(tv(settings["family"], "skip_press_interval"))):
+            and (first_verified or now - _attack_skip["last_press"] >= float(tv(settings["family"], "skip_press_interval")))):
         _attack_skip["busy"] = True
         try:
             tap(KEY_RAID_SKIP)
@@ -7775,20 +8016,28 @@ def attack_titan_auto_skip(frame=None):
 
 
 def raid_skip_text(frame):
-    return locate_skip(frame, _raid_templates.get("skip_text", {}),
+    matcher = locate_raid_fast if settings["family"] == "Female Raid" else locate_skip
+    return matcher(frame, _raid_templates.get("skip_text", {}),
                                (.65, .68, 1., 1.), .89,
                                scales=(1., .85, 1.15, .70, 1.30, .55, 1.50))
 
 
 def legacy_raid_skip(frame):
-    return locate_skip(frame, _raid_templates.get("skip", {}),
+    matcher = locate_raid_fast if settings["family"] == "Female Raid" else locate_skip
+    return matcher(frame, _raid_templates.get("skip", {}),
                                (.65, .68, 1., 1.), .84,
                                scales=(1., .85, 1.15, .70, 1.30, .55, 1.50)) is not None
 
 
-def attack_titan_skip_visible(frame=None):
+def attack_titan_skip_visible(frame=None, auto_skip=False):
     frame = grab_screen() if frame is None else frame
-    if raid_skip_text(frame) or legacy_raid_skip(frame):
+    strong = raid_skip_text(frame)
+    weak = not strong and legacy_raid_skip(frame)
+    if (auto_skip and not state.get("retry_processing") and not state.get("reconnecting")
+            and not state.get("rescuing") and not state.get("raid_chest_active")
+            and not state.get("raid_terminal_wait")):
+        attack_titan_auto_skip(frame, observation=(strong, weak))
+    if strong or weak:
         _attack_skip["last_seen"] = time.monotonic()
         return True
     return False
@@ -7809,13 +8058,15 @@ def attack_titan_picture(kind, frame=None):
 
 
 def female_finish_button(frame):
-    return locate_raid_control(frame, _raid_templates.get("finish", {}),
-                               (.30, .77, .70, 1.), RAID_FINISH_THRESHOLD)
+    return locate_chest_button(frame, _raid_templates.get("finish", {}),
+                               (.30, .77, .70, 1.), RAID_FINISH_THRESHOLD,
+                               _raid_templates.get("chest_header", {}), .88)
 
 
 def female_open_button(frame, side):
     bounds = (.10, .53, .48, .81) if side == "left" else (.52, .53, .90, .81)
-    return locate_raid_control(frame, _raid_templates.get("female_open", {}), bounds, .84)
+    return locate_chest_button(frame, _raid_templates.get("female_open", {}), bounds, .84,
+                               _raid_templates.get("chest_header", {}), .84)
 
 
 # Chest recovery is separate from combat recovery. These are wall-clock limits,
@@ -7906,9 +8157,11 @@ def chest_verified_click(locate, match, deadline):
         return False
     fresh = locate(grab_screen())
     if not fresh or time.monotonic() >= deadline:
+        log("Chest input blocked: fresh control not verified or deadline reached")
         return False
     nx, ny = frame_to_screen(*fresh[:2])
     if abs(nx-x) > 5 or abs(ny-y) > 5:
+        log("Chest input blocked: control moved before click")
         return False  # window/control moved; reacquire next iteration
     # A fresh capture / watchdog may have moved the cursor or changed focus.
     pydirectinput.moveTo(nx, ny)
@@ -8036,10 +8289,18 @@ def resume_visible_raid_chest():
         state['raid_chest_active'] = False
 
 
-def check_colossal_chest(frame=None):
+def check_colossal_chest(frame=None, *, fast=False):
     kind = "finish" if settings["family"] == "Female Raid" else "attack_finish"
     if kind == "finish":
         frame = grab_screen() if frame is None else frame
+        if fast:
+            finish = locate_raid_fast(frame, _raid_templates.get("finish", {}),
+                                      (.30,.77,.70,1.), RAID_FINISH_THRESHOLD,
+                                      (1.,.85,1.15,.70,1.30))
+            header = locate_raid_fast(frame, _raid_templates.get("chest_header", {}),
+                                      (.30,.025,.70,.20), .88)
+            if not (finish or header):
+                return
         match = female_finish_button(frame)
     else:
         match = attack_titan_picture(kind, frame)
@@ -8181,50 +8442,150 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
     """Shared Colossal combat; Fritz retains timer-based Skill 5."""
     t = lambda k: tv(settings["family"], k)
     detector = detector or ColossalHUD(_raid_templates, t("heatwave_threshold"))
+    female = settings["family"] == "Female Raid"
+    intervals = ({"5": 0., "3": .75} if female else
+                 {slot: t("skill" + slot + "_interval") for slot in ("5", "3", "1")})
     scheduler = BloodSkillScheduler(
-        {slot: t("skill" + slot + "_interval") for slot in ("5", "3", "1")},
-        time.monotonic(), stable_for=t("heatwave_confirm"), min_frames=2)
+        intervals, time.monotonic(), stable_for=t("heatwave_confirm"), min_frames=2,
+        female_strict=female, female_visual_three=female, female_heat_lock=40. if female else 0.,
+        female_fast_visual=female, female_heat_priority=female,
+        female_repeat_ack_frames=2 if female else 1,
+        female_ack_ready_gap=3. if female else 1.,
+        female_ack_window=6. if female else None,
+        action_gap=.04 if female else .12)
     keys = {"4": KEY_ABILITY_3RD, "5": KEY_ABILITY_LAST,
-            "3": KEY_ABILITY_2ND, "1": KEY_GRAB}
-    log("Colossal Titan: priority 4 > 5 > 3 > 1; slot-local HUD confirmation")
+            "3": KEY_ABILITY_2ND}
+    if not female:
+        keys["1"] = KEY_GRAB
+    log("Colossal Titan: priority 4 > 5 > 3; first Heatwave confirmed before other skills; 40s lock; Skill 1 disabled"
+        if female else "Colossal Titan: priority 4 > 5 > 3 > 1; slot-local HUD confirmation")
+    last_diagnostic = None
+    last_diagnostic_at = -100.
+    last_capture_at = None
+    last_slow_log = -100.
+    next_full_chest = 0.
     while True:
         if first_frame is not None:
             frame, first_frame = first_frame, None
         else:
-            tick()
+            tick(defer_raid_skip=True) if female else tick()
             frame = grab_screen()
-        cutscene = attack_titan_skip_visible(frame)
+        if female:
+            captured_at = time.monotonic()
+            if last_capture_at is not None:
+                gap = captured_at - last_capture_at
+                if gap > .5 and captured_at - last_slow_log >= 5.:
+                    log(f"Female Raid combat scan gap {gap*1000:.0f}ms (target <=500ms)")
+                    last_slow_log = captured_at
+            last_capture_at = captured_at
+        cutscene = (attack_titan_skip_visible(frame, auto_skip=True) if female
+                    else attack_titan_skip_visible(frame))
         now = time.monotonic()
-        if cutscene or now - _attack_skip.get("last_seen", -100.) < .35:
+        if cutscene or (not female and now - _attack_skip.get("last_seen", -100.) < .35):
+            if female and last_diagnostic != "cutscene":
+                log("Female Raid HUD: cutscene; suspending combat and invalidating pending observations")
+                last_diagnostic = "cutscene"
             scheduler.observe(now, hud=False)
             if scheduler.last_event:
                 log(scheduler.last_event)
-            time.sleep(.04)
+            if not female:
+                time.sleep(.04)
             continue
-        hud, heat, seismic = detector.observe(frame)
+        if female:
+            hud, heat, seismic, skill3 = detector.observe_skills(frame)
+        else:
+            hud, heat, seismic = detector.observe(frame)
+            skill3 = None
+        if female:
+            diagnostic = (hud, heat, seismic, skill3, scheduler.stage, scheduler.confirmed_activations)
+            if (diagnostic != last_diagnostic and now - last_diagnostic_at >= 2.
+                    or now - last_diagnostic_at >= 10.):
+                log(f"Female Raid HUD: form={hud}; Heatwave={heat}; Seismic={seismic}; "
+                    f"Skill3={skill3}; stage={scheduler.stage}; "
+                    f"lock remaining={max(0., scheduler.female_heat_unlock_at-now):.1f}s; "
+                    f"confirmed activations={scheduler.confirmed_activations}")
+                last_diagnostic, last_diagnostic_at = diagnostic, now
         # Check the chest panel on HUD loss and again before every key;
         # a chest overlay must never receive a combat input.
         if not hud:
-            check_colossal_chest(frame)
+            if female:
+                full = now >= next_full_chest
+                check_colossal_chest(frame, fast=not full)
+                if full:
+                    next_full_chest = time.monotonic() + .5
+            else:
+                check_colossal_chest(frame)
         # None is unknown rather than proof of cooldown. For Skill 5 use
         # positive readiness, with the existing timer fallback only if no
         # visual template is present.
         if not visual_seismic:
             seismic = None
-        elif detector.templates['seismic_local'] is not None:
+        elif not female and detector.templates['seismic_local'] is not None:
             seismic = seismic is True
-        slot = scheduler.observe(time.monotonic(), hud=hud, heatwave=heat, seismic=seismic)
+        slot = scheduler.observe(time.monotonic(), hud=hud, heatwave=heat, seismic=seismic, skill3=skill3,
+                                 observed_at=captured_at if female else None)
         if scheduler.last_event:
             log(scheduler.last_event)
         if slot:
-            check_colossal_chest(frame)
+            if female and slot == "4" and scheduler.stage == 'await_first_dark':
+                # Before repeating a toggle, reject stale Ready evidence.
+                # This is separate from the first activation's priority.
+                retry_frame = grab_screen()
+                retry_capture_at = time.monotonic()
+                retry_hud, retry_heat, _, _ = detector.observe_skills(retry_frame)
+                if attack_titan_skip_visible(retry_frame):
+                    retry_hud = False
+                check_colossal_chest(retry_frame, fast=retry_hud)
+                scheduler.observe_female_heat_ack(time.monotonic(), hud=retry_hud, heatwave=retry_heat,
+                                                  observed_at=retry_capture_at)
+                if scheduler.last_event:
+                    log(scheduler.last_event)
+                if (scheduler.stage != 'await_first_dark' or not scheduler.female_retry_safe
+                        or not retry_hud or retry_heat is not True
+                        or time.monotonic() - retry_capture_at > .5):
+                    continue
+            else:
+                if female:
+                    check_colossal_chest(frame, fast=hud)
+                else:
+                    check_colossal_chest(frame)
             if slot == "4":
                 log("Heatwave: sending Skill 4; waiting for confirmed cooldown")
             elif slot == "5" and seismic is not None:
                 log("Seismic Shock: sending Skill 5 on ready icon")
-            tap(keys[slot])
+            elif female:
+                log(f"Female Raid: sending Skill {slot} (verified ready icon)")
+            delivered = tap(keys[slot])
+            if female and delivered is False:
+                log(f"Female Raid: Skill {slot} input reported failure; no new activation recorded")
+                continue
             scheduler.sent(slot, time.monotonic())
-        time.sleep(.045)
+            if female and slot == '4':
+                log("Heatwave: input returned; awaiting visual ACK (not proof of game activation)")
+            if female and slot == '4':
+                # Bounded ACK scan burst immediately after key-up. No lower
+                # combat key or second toggle during this observation window.
+                # Return to tick promptly for Retry/Disconnect/Stop/Failsafe.
+                ack_started = time.monotonic()
+                for ack_index in range(6):
+                    if state.get('quit') or state.get('paused'):
+                        scheduler.observe_female_heat_ack(time.monotonic(), hud=False, heatwave=None)
+                        break
+                    if ack_index and time.monotonic() - ack_started >= .35:
+                        break
+                    ack_frame = grab_screen()
+                    ack_capture_at = time.monotonic()
+                    ack_hud, ack_heat, _, _ = detector.observe_skills(ack_frame)
+                    if attack_titan_skip_visible(ack_frame):
+                        ack_hud = False
+                    confirmed = scheduler.observe_female_heat_ack(
+                        time.monotonic(), hud=ack_hud, heatwave=ack_heat, observed_at=ack_capture_at)
+                    if scheduler.last_event:
+                        log(scheduler.last_event)
+                    if confirmed or not ack_hud or ack_heat is None:
+                        break
+        if not female:
+            time.sleep(.045)
 
 
 def attack_titan_colossal():
@@ -8261,14 +8622,39 @@ def blood_shift_until_confirmed(detector):
     """Confirm form from two distinct frames, independent of Heatwave readiness."""
     t = lambda k: tv(settings["family"], k)
     sightings, presses, next_press = 0, 0, 0.
-    status_at = time.monotonic() + 20.
-    log("Blood Awakening: confirming Colossal from form HUD (slots 2/3)")
+    female = settings["family"] == "Female Raid"
+    status_at = time.monotonic() + (5. if female else 20.)
+    last_capture_at = None
+    max_gap = 0.
+    scan_count = 0
+    next_full_chest = 0.
+    last_slow_log = -100.
+    log("Female Raid: continuous Shift HUD scan; no timed scan batches" if female else
+        "Blood Awakening: confirming Colossal from form HUD (slots 2/3)")
     while True:
-        tick()
+        tick(defer_raid_skip=True) if female else tick()
         frame = grab_screen()
-        if attack_titan_skip_visible(frame):
+        if female:
+            captured_at = time.monotonic()
+            scan_count += 1
+            if last_capture_at is not None:
+                gap = captured_at - last_capture_at
+                max_gap = max(max_gap, gap)
+                if gap > .5 and captured_at - last_slow_log >= 5.:
+                    log(f"Female Raid Shift scan gap {gap*1000:.0f}ms (target <=500ms)")
+                    last_slow_log = captured_at
+            last_capture_at = captured_at
+        if (attack_titan_skip_visible(frame, auto_skip=True) if female else attack_titan_skip_visible(frame)):
             sightings = 0
-            time.sleep(.045)
+            if not female:
+                time.sleep(.045)
+            continue
+        if female and not presses and attack_titan_start_icon_visible(frame) is True:
+            check_colossal_chest(frame, fast=True)
+            tap(KEY_ABILITY_LAST)
+            presses += 1
+            log("Female Raid: Skill 5 Shift sent immediately on verified Acoustic Shells")
+            next_press = time.monotonic() + float(t("shift_spam_interval"))
             continue
         hud, heat, _ = detector.observe(frame)
         if hud:
@@ -8278,19 +8664,39 @@ def blood_shift_until_confirmed(detector):
                 return frame
             # No chest scan, sleep-heavy wait or another Shift key between
             # positive form sightings. Keep tick's stop/retry monitoring.
-            time.sleep(.035)
+            if not female:
+                time.sleep(.035)
             continue
         sightings = 0
-        check_colossal_chest(frame)
         now = time.monotonic()
-        if now >= next_press:
+        # The key interval controls input only, never observation. Female
+        # evaluates Acoustic Shells every eligible frame, including between presses.
+        human_ready = attack_titan_start_icon_visible(frame) if female else True
+        if female:
+            # No combat input on unknown HUD. Screen chest candidates each
+            # frame, retain periodic full recognition on animation/HUD loss.
+            full = not human_ready and now >= next_full_chest
+            check_colossal_chest(frame, fast=not full)
+            if full:
+                next_full_chest = time.monotonic() + .5
+        else:
+            check_colossal_chest(frame)
+        if now >= next_press and human_ready:
             tap(KEY_ABILITY_LAST)
             presses += 1
+            if female and presses == 1:
+                log("Female Raid: Skill 5 Shift sent on verified Acoustic Shells")
             next_press = time.monotonic() + float(t("shift_spam_interval"))
         if now >= status_at:
-            log("Shift still unconfirmed; waiting for Colossal HUD; Retry monitored")
-            status_at = now + 20.
-        time.sleep(.045)
+            if female:
+                log(f"Shift still unconfirmed; continuous scans={scan_count}; "
+                    f"max frame gap={max_gap*1000:.0f}ms; Acoustic={human_ready}")
+                scan_count, max_gap = 0, 0.
+            else:
+                log("Shift still unconfirmed; waiting for Colossal HUD; Retry monitored")
+            status_at = now + (5. if female else 20.)
+        if not female:
+            time.sleep(.045)
 
 
 def attack_titan_shift_until_confirmed():
@@ -8397,19 +8803,17 @@ def attack_titan_blood_routine():
     log(f"{label}: starting Blood Awakening opening")
     try:
         if female:
-            raid_phase(0, "Forward Dash", "Double-tap the dash key once")
-            double_tap(KEY_DASH)
-            delay = 2.0
+            raid_phase(0, "Acoustic Shells", "Immediate Shift; no opening dash or delay")
+            log("Female Raid: immediate Skill 5 Shift on fresh Acoustic Shells HUD")
         else:
             raid_phase(0, "Acoustic Shells", "Press Skill 2")
             tap(KEY_ABILITY_1ST)
-            delay = 1.5
-        raid_phase(1, "Waiting to Shift", f"Wait {delay:g} seconds")
-        attack_titan_wait(delay)
+            raid_phase(1, "Waiting to Shift", "Wait 1.5 seconds")
+            attack_titan_wait(1.5)
         raid_phase(2, "Colossal Shift", "Skill 5 until Colossal HUD confirms form")
         detector = ColossalHUD(_raid_templates, t("heatwave_threshold"))
         first_frame = blood_shift_until_confirmed(detector)
-        raid_phase(3, "Colossal Titan", "Heatwave + independent Skills 5, 3, 1")
+        raid_phase(3, "Colossal Titan", "Heatwave + independent Skills 5, 3" if female else "Heatwave + independent Skills 5, 3, 1")
         blood_colossal_priority(detector, first_frame)
     except AttackTitanChestFound as chest:
         if female:
@@ -8437,7 +8841,7 @@ def run_mission():
     # the family (abilities) decides what happens from ability 3 on
     fam = settings["family"]
 
-    if tv("Movement", "fix_shift_lock"):
+    if fam != "Female Raid" and tv("Movement", "fix_shift_lock"):
         show("Fixing shift lock", "ctrl once")
         log("Fix shift lock: ctrl pressed once")
         fix_shift_lock(lambda: tick(scan_retry=False))
@@ -8811,7 +9215,7 @@ def macro_main():
                         if not fast and (_result_templates or (loot_on and not low)):
                             show(retry_title, "Checking the result and loot..."
                                  if not low else "Checking the result...")
-                            loot_found, result = scan_end_screen(
+                            loot_found, result = _shadow_mission_scan(
                                 q, want_loot=loot_on and not low, want_result=True,
                                 retry_anchor=cx)
                             if _result_templates:
@@ -8822,6 +9226,7 @@ def macro_main():
                             notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)   # Discord stats embed (if on)
                         show(retry_title, "Verifying Retry before click...")
                         fresh = grab_screen()
+                        _audit_retry_ts = time.monotonic()
                         verified = find_retry(fresh)
                         if (not verified or not _retry_inside_panel(verified[0], fresh)
                                 or abs(verified[0][0] - cx) > 18
@@ -8831,6 +9236,16 @@ def macro_main():
                             need_start = True
                             after_retry = True
                             continue
+                        # Research audit only; compare the verified candidate crop without affecting the click.
+                        if (not fast and (_result_templates or (loot_on and not low)) and
+                                os.environ.get('THEBUMS_SHADOW_PILOT') == '1' and
+                                settings.get('recognition_mode') == 'standard' and not raid_counting() and
+                                not state.get('quit') and not state.get('paused')):
+                            try:
+                                if _shadow_pilot is not None:
+                                    _shadow_pilot.audit_retry(fresh, _audit_retry_ts, verified[0], min(THRESHOLD, ALT_RETRY_THRESHOLD))
+                            except Exception:
+                                pass
                         cx, cy, score, tw, th = verified[0]
                         abs_x, abs_y = frame_to_screen(cx, cy)
                         log(f"Clicking verified Retry (score {score:.3f})")
@@ -8865,9 +9280,12 @@ def macro_main():
                             notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)
                         # the loot scan above counts as part of the hands-off time
                         left = max(0.0, AFTER_CLICK_DELAY - (time.time() - clicked_at))
-                        log(f"Hands off for {left:.0f}s more, then waiting for the next mission")
-                        hands_off_wait(left)
-                        wait_for_icon_gone()
+                        if settings["family"] == "Female Raid":
+                            log("Female Raid: scanning immediately for next Acoustic Shells / Skip")
+                        else:
+                            log(f"Hands off for {left:.0f}s more, then waiting for the next mission")
+                            hands_off_wait(left)
+                            wait_for_icon_gone()
                         after_retry = True
                         need_start = True
                         state["retry_processing"] = False
@@ -8907,6 +9325,7 @@ def macro_main():
         if settings["webhook"]["notify_error"]:
             notify_async(f"thebums stopped because of an error: {type(e).__name__}: {e}")
     finally:
+        _shadow_lifecycle("close")
         state["mission_t0"] = None
         try:session_history().end('user_stopped' if state.get('user_stopped') else 'unexpected_end')
         except OSError:pass
@@ -10530,7 +10949,7 @@ class App:
         upd.bind("<Enter>", lambda _e: upd.configure(fg=self.TEXT))
         upd.bind("<Leave>", lambda _e: upd.configure(fg=self.SUB))
         # Show the installed release immediately beside Updates (not the newest GitHub release).
-        tk.Label(left, text="v1.4.3", font=(App.FONT, 8), fg=self.SUB,
+        tk.Label(left, text="v1.4.4", font=(App.FONT, 8), fg=self.SUB,
                  bg=self.BG).pack(side="left", padx=(7, 0))
 
         self.reset_btn = tk.Label(foot, text="Reset stats", font=(App.FONT, 9),
@@ -12507,6 +12926,73 @@ class SettingsWindow(tk.Frame):
             ('Standard/OpenCV ACTIVE. Opt-in pending: ' if self.v_hybrid.get() else
              'Standard/OpenCV ACTIVE. ') + ai_message,
             color=App.SUB if active or ai_ready else '#fbbf24')
+        tk.Frame(f, height=1, bg=App.BORDER).pack(fill='x', pady=(10, 5))
+        self.v_shadow = tk.BooleanVar(value=os.environ.get('THEBUMS_SHADOW_PILOT') == '1')
+        self.check(f, 'AI Shadow Mode (research only)', self.v_shadow, self.on_shadow_toggle)
+        self.v_shadow_crops = tk.BooleanVar(value=os.environ.get('THEBUMS_SHADOW_CROPS') == '1')
+        self.check(f, 'Save disputed AI crops locally (opt in)', self.v_shadow_crops, self.on_shadow_crops_toggle)
+        self.shadow_status_hint = self.hint(f, '')
+        self.shadow_counts_hint = self.hint(f, '')
+        self.hint(f, 'Mission Terminal / Retry / Loot. Standard recognition, Fast Mode OFF. '
+                     'No AI actions. Optional narrow review crops only; local, not uploaded.')
+        self.flat_button(f, 'Open diagnostic logs', self.open_shadow_logs).pack(anchor='w', pady=(6,0))
+        self.refresh_shadow_status()
+
+    def on_shadow_toggle(self):
+        if running():
+            self.v_shadow.set(os.environ.get('THEBUMS_SHADOW_PILOT') == '1')
+            self.say('Stop the macro before switching Shadow Mode.', error=True)
+            return
+        os.environ['THEBUMS_SHADOW_PILOT'] = '1' if self.v_shadow.get() else '0'
+        if not self.v_shadow.get():
+            _shadow_lifecycle('close')
+        self.say('Shadow Mode enabled (research only).' if self.v_shadow.get() else 'Shadow Mode disabled.', good=True)
+
+    def on_shadow_crops_toggle(self):
+        if running():
+            self.v_shadow_crops.set(os.environ.get('THEBUMS_SHADOW_CROPS') == '1')
+            self.say('Stop the macro before switching crop collection.', error=True)
+            return
+        os.environ['THEBUMS_SHADOW_CROPS'] = '1' if self.v_shadow_crops.get() else '0'
+        _shadow_lifecycle('close')
+        self.say('Local research crop collection enabled.' if self.v_shadow_crops.get() else 'Local crop collection disabled.', good=True)
+
+    def refresh_shadow_status(self):
+        # No ONNX import or session initialization on the Tk thread.
+        try:
+            from aotr_shadow_pilot.telemetry import get_monitor
+            monitor = get_monitor()
+            stats = monitor.snapshot() if monitor else {}
+            enabled = os.environ.get('THEBUMS_SHADOW_PILOT') == '1'
+            available = importlib.util.find_spec('onnxruntime') is not None
+            model = os.path.join(getattr(sys, '_MEIPASS', app_dir()), 'aotr_shadow_pilot', 'onnx_research', 'terminal.onnx')
+            if not enabled: status = 'OFF'
+            elif settings.get('recognition_mode') != 'standard': status = 'Inactive: select Standard/OpenCV'
+            elif not available or not os.path.isfile(model): status = 'Unavailable: dependency or model missing'
+            elif stats.get('inference_error') or stats.get('init_error') or stats.get('audit_errors'): status = 'Error recorded; see diagnostic logs'
+            elif stats.get('onnx_completed') or stats.get('audit_inferred'): status = 'ONNX CPU inference observed'
+            else: status = 'Enabled; ONNX package/model present, awaiting inference'
+            self.shadow_status_hint.configure(text=status)
+            self.shadow_counts_hint.configure(text=(
+                'Frames: {0} | OpenCV certain: {1} | Routed: {2}\n'
+                'ONNX completed: {3} | Locator abstain: {4} | Confirmed: {5}\n'
+                'Errors: {6} | Log errors/dropped: {7}').format(
+                    stats.get('frame_seen',0),stats.get('cv_certain',0),stats.get('routed',0),
+                    stats.get('onnx_completed',0),stats.get('locator_abstain',0),stats.get('confirmed',0),
+                    stats.get('inference_error',0)+stats.get('init_error',0),
+                    stats.get('log_errors',0)+stats.get('log_dropped',0)) + '\nPaired audit: {} | ONNX: {} | Locator abstain: {} | Stale: {} | Errors: {}'.format(stats.get('audit_submitted',0),stats.get('audit_inferred',0),stats.get('audit_locator_abstain',0),stats.get('audit_stale',0),stats.get('audit_errors',0)) + '\n' + ' | '.join('{}: {}/{} ONNX'.format(task.title(),stats.get('audit_'+task+'_inferred',0),stats.get('audit_'+task+'_submitted',0)) for task in ('terminal','retry','loot')) + '\nReview crops: {} | Duplicates: {} | Storage errors: {} | Skipped: {}'.format(stats.get('audit_crop_saved',0),stats.get('audit_crop_duplicate',0),stats.get('audit_crop_storage_error',0),stats.get('audit_skipped',0)))
+        except Exception:
+            self.shadow_status_hint.configure(text='Diagnostic status unavailable')
+        self.shadow_status_hint.after(1500, self.refresh_shadow_status)
+
+    def open_shadow_logs(self):
+        try:
+            folder=os.path.join(data_dir(),'shadow_logs')
+            os.makedirs(folder,exist_ok=True)
+            if IS_WIN:os.startfile(folder)
+            else:subprocess.Popen(['open' if IS_MAC else 'xdg-open',folder])
+        except Exception:
+            self.say('Could not open diagnostic logs.',error=True)
 
     def on_hybrid_toggle(self):
         if running():

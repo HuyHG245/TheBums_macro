@@ -137,3 +137,9 @@ models/*.onnx
 models/*.json
 !models/hybrid_manifest.json
 !models/hybrid_validation_report.json
+
+# Required Shadow runtime template bank (not an external dataset).
+!/aotr_shadow_pilot/runtime/manifest.csv
+.shadowbuildenv/
+shadow-build/
+shadow-dist/

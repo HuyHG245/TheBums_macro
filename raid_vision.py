@@ -53,6 +53,75 @@ def locate_skip(frame, templates, bounds, minimum, scales=(1., .85, 1.15, .70, 1
     return None
 
 
+
+def locate_raid_fast(frame, templates, bounds, minimum,
+                     scales=(1., .85, 1.15, .70, 1.30, .55, 1.50), *, acoustic=False):
+    """Half-size single-channel search, native BGR confirmation in a small ROI.
+
+    Only the screening stage is approximate. The final threshold and all scale
+    candidates are retained. Nearly flat and tiny templates use native color matching.
+    Coarse screening can miss matches; use the legacy full detector for
+    final chest verification and on HUD loss. No match is cached as a state.
+    """
+    if not templates:
+        return None
+    h,w=frame.shape[:2]
+    l,t,r,b=bounds
+    x,y=int(w*l),int(h*t)
+    area=frame[y:int(h*b),x:int(w*r)]
+    if min(area.shape[:2])<2:
+        return None
+    grey=cv2.cvtColor(area,cv2.COLOR_BGR2GRAY)
+    small=cv2.resize(grey,None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA)
+    for template in templates.values():
+        for scale in scales:
+            interp=(cv2.INTER_AREA if scale<1 else cv2.INTER_CUBIC) if acoustic else cv2.INTER_LINEAR
+            tpl=template if scale==1 else cv2.resize(template,None,fx=scale,fy=scale,interpolation=interp)
+            th,tw=tpl.shape[:2]
+            if th>area.shape[0] or tw>area.shape[1]:
+                continue
+            coarse=cv2.resize(cv2.cvtColor(tpl,cv2.COLOR_BGR2GRAY),None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA)
+            if coarse.shape[0]>small.shape[0] or coarse.shape[1]>small.shape[1]:
+                continue
+            if min(coarse.shape[:2])<4 or float(coarse.std())<3:
+                # A nearly flat grayscale template is not a meaningful screen.
+                _,score,_,pos=cv2.minMaxLoc(cv2.matchTemplate(area,tpl,cv2.TM_CCOEFF_NORMED))
+                if score>=minimum:
+                    return (x+pos[0]+tw//2,y+pos[1]+th//2,score,tw,th)
+                continue
+            result=cv2.matchTemplate(small,coarse,cv2.TM_CCOEFF_NORMED)
+            # Check two separated coarse peaks, including the native-color score.
+            for _ in range(2):
+                _,score,_,(cx,cy)=cv2.minMaxLoc(result)
+                if score<.50:
+                    break
+                x0,y0=max(0,cx*2-6),max(0,cy*2-6)
+                local=area[y0:min(area.shape[0],cy*2+th+7),x0:min(area.shape[1],cx*2+tw+7)]
+                if local.shape[0]>=th and local.shape[1]>=tw:
+                    _,score,_,(dx,dy)=cv2.minMaxLoc(cv2.matchTemplate(local,tpl,cv2.TM_CCOEFF_NORMED))
+                    if score>=minimum:
+                        return (x+x0+dx+tw//2,y+y0+dy+th//2,score,tw,th)
+                result[max(0,cy-6):cy+7,max(0,cx-6):cx+7]=-1.
+    return None
+
+
+def locate_chest_button(frame, templates, bounds, minimum, headers, hover_minimum):
+    """Normal yellow control or the same control with inverted hover contrast.
+
+    Only authorize the inverted variant when a separate CHESTS heading is
+    verified. No coordinate-only or lower-confidence fallback.
+    """
+    normal = locate(frame, templates, bounds, minimum)
+    if normal is not None or not templates or not headers:
+        return normal
+    if locate_skip(frame, headers, (.30, .025, .70, .20), .88) is None:
+        return None
+    grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    inverse = {k: cv2.bitwise_not(cv2.cvtColor(v, cv2.COLOR_BGR2GRAY))
+               for k, v in templates.items()}
+    return locate(grey, inverse, bounds, hover_minimum)
+
+
 def seismic_ready(frame, templates, minimum=.84):
     """Positive evidence of the bright Skill 5 icon in the lower HUD.
 
@@ -201,7 +270,10 @@ class ColossalHUD:
         return None
 
     def state(self,frame,key,x,y,s):
-        patch,tpl,score=self.patch(frame,key,x,y,s)
+        return self.patch_state(key, self.patch(frame,key,x,y,s))
+
+    def patch_state(self, key, observation):
+        patch,tpl,score=observation
         ratio=self.brightness(patch,tpl)
         if ratio is None:
             return None
@@ -220,3 +292,57 @@ class ColossalHUD:
         x,y,s=geom
         return (True,self.state(frame,'heat_ready',x+169*s,y,s),
                 self.state(frame,'seismic_local',x+253*s,y,s))
+
+    def female_heat_state(self, anchor, observation):
+        """Strong dark evidence: a dim Heatwave icon with visible gold timer
+        text, next to a bright, verified form-2 anchor. An overlay dimming the
+        HUD or a poorly matched slot is UNKNOWN, not an activation ACK.
+        The regular Ready threshold and other raid detectors stay unchanged.
+        """
+        value = self.patch_state('heat_ready', observation)
+        if value is not False:
+            return value
+        patch, tpl, score = observation
+        anchor_patch, anchor_tpl, anchor_score = anchor
+        ratio = self.brightness(patch, tpl)
+        anchor_ratio = self.brightness(anchor_patch, anchor_tpl)
+        if (score < .35 or ratio is None or ratio > .42 or
+                anchor_score < .80 or anchor_ratio is None or anchor_ratio < .65):
+            return None
+        h,w = patch.shape[:2]
+        text = patch[int(h*.32):int(h*.82), int(w*.08):int(w*.92)].astype('int16')
+        if not text.size:
+            return None
+        b,g,r = text[:,:,0],text[:,:,1],text[:,:,2]
+        gold = (r>=145)&(g>=105)&(r-b>=40)&(g-b>=25)
+        if float(gold.mean()) < .015:
+            return None
+        return False
+
+    def observe_skills(self, frame):
+        """Female combat: reuse slot patches for form validation and readiness.
+
+        Same form criteria, thresholds and geometry fallback as observe().
+        Skill 3 uses the existing bright form3 template. Unknown is not ready.
+        """
+        def patches(geom):
+            x,y,s=geom
+            return [self.patch(frame,key,x+offset*s,y,s) for key,offset in
+                    (('form2',0),('form3',84),('heat_ready',169))]
+        geom = self.geometry
+        obs = patches(geom) if geom is not None else None
+        if obs is not None:
+            sa,sb,sh=(o[2] for o in obs)
+            valid = sa>=.88 or (sa>=.73 and max(sb,sh)>=.76) or (sb>=.88 and sh>=.76)
+        else:
+            valid = False
+        if not valid:
+            self.geometry = None
+            geom = self.find(frame)
+            if geom is None:
+                return False,None,None,None
+            obs = patches(geom)
+        x,y,s=geom
+        return (True,self.female_heat_state(obs[0],obs[2]),
+                self.state(frame,'seismic_local',x+253*s,y,s),
+                self.patch_state('form3',obs[1]))

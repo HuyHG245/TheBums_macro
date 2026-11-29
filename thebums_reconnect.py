@@ -212,6 +212,55 @@ def find_error_256_leave(frame):
     return Match('leave',leave.x,leave.y,min(title.confidence,code.confidence,leave.confidence),leave.width,leave.height,'opencv_error_256')
 
 
+
+def find_reconnect_dialog_leave(frame):
+    """Find the left Leave button on a two-button Disconnect modal.
+
+    Only use after a verified Reconnect click, never as a global disconnect
+    trigger. The code/body can vary. Require the real title and the dark
+    Leave label at its title-relative offset (not a fixed screen coordinate).
+    Reconnect may disappear/disable while a stalled request is pending.
+    """
+    if not isinstance(frame, np.ndarray) or frame.ndim != 3 or frame.shape[2] < 3:
+        return None
+    h,w=frame.shape[:2]
+    if h<480 or w<800:
+        return None
+    gray=cv2.cvtColor(frame[:,:,:3],cv2.COLOR_BGR2GRAY)
+    xa,ya,xb,yb=int(w*.40),int(h*.30),int(w*.60),int(h*.53)
+    area=gray[ya:yb,xa:xb]
+    title=None
+    for scale in (1., *tuple(i/100 for i in range(65,151,2))):
+        t=cv2.resize(_ui_template('title_256'),None,fx=scale,fy=scale,interpolation=cv2.INTER_LINEAR)
+        th,tw=t.shape
+        if area.shape[0]<th or area.shape[1]<tw:continue
+        _,score,_,(x,y)=cv2.minMaxLoc(cv2.matchTemplate(area,t,cv2.TM_CCOEFF_NORMED))
+        if title is None or score>title.confidence:
+            title=Match('disconnect_title',xa+x+tw//2,ya+y+th//2,float(score),tw,th)
+        if score>.98:break
+    if title is None or title.confidence<.82:return None
+    base=title.width/143.
+    best=None
+    for scale in (base,base*.95,base*1.05,base*.90,base*1.10):
+        t=cv2.resize(_ui_template('leave_256'),None,fx=scale,fy=scale,interpolation=cv2.INTER_LINEAR)
+        th,tw=t.shape
+        cx=title.x-94*base;cy=title.y+185*base
+        # Small vertical variation in modal layout for different error bodies.
+        x0=max(0,int(cx-tw/2-18*base));x1=min(w,int(cx+tw/2+18*base))
+        y0=max(0,int(cy-th/2-45*base));y1=min(h,int(cy+th/2+45*base))
+        crop=gray[y0:y1,x0:x1]
+        if crop.shape[0]<th or crop.shape[1]<tw:continue
+        _,score,_,(x,y)=cv2.minMaxLoc(cv2.matchTemplate(crop,t,cv2.TM_CCOEFF_NORMED))
+        px,py=x0+x+tw//2,y0+y+th//2
+        # Require a dark button surface (unlike the white Reconnect button).
+        patch=gray[max(0,py-th//2):py+th//2+1,max(0,px-tw//2):px+tw//2+1]
+        if not patch.size or np.median(patch)>120:continue
+        if score>=.86 and (best is None or score>best.confidence):
+            best=Match('leave',px,py,float(score),tw,th,'opencv_stalled_reconnect')
+    if best is None:return None
+    return dataclasses.replace(best,confidence=min(title.confidence,best.confidence))
+
+
 def find_leave_disconnect(frame):
     """Distinct Roblox Leave-only disconnect dialog; require *both* text labels.
 
@@ -240,8 +289,55 @@ def find_leave_disconnect(frame):
                  leave.width,leave.height,'opencv')
 
 
+_CLIENT_UI_B64['home_sidebar'] = 'iVBORw0KGgoAAAANSUhEUgAAACkAAAAsCAAAAADdxs6ZAAACbUlEQVQ4EY3BTUiTcRzA8e/PTAKb5Y+kCEJ6goEhIdihKNYLBoEy6RLUYdAhGeE6FIIRVIeCtFkhvdALhAdvkqcOvaygUhoIBUYsYkGHv2aDylLi0Wltj/7VNZDn8xHFJ1F8EsUnUf4X6ljR/pwiohQqbY8K3L80xX9EKbD51jbyPpz4RCFRljp8sZw5f873UkCURYGOZhY9ahtnCVEW1N/cxFIjrUkWiTKvJHaqlEKz3VdnsESZU3V7J8WGWsaYJ8qcaPtKik1f7WaeKHNK1g5TrD4zwzxRLEMxx8USxTIUc1wsUSxDMcfFEsUyeI69A7b24nFcLFEsg8dxyTF4HBdLFMvgcVxyDB7HxRLFMngclxyDx3GxRLEMHsclx+BxXCxRrPQq8momZpGyz+RlnRksUazoyTV4spTi+XXzBgtEWbS+ekNlZXnZSqanJn9+H/vylSVE8UkUn0TxSRSfRPFJFJ9E8UkUn0TxSRR4c3oAGs7uYzmigIkkIBwPshxRwEQSEI4HWdNaO/pgWC9eP17RPRutvDNARax29G6KHFHAXEjC3tZg6dPJ/tpDjePJl8/31Iz179hV7z753be9MTQCiAKGvMlgY9f2Ce7+uZLc/7F6sHmo8v3BTdcO/JC+x12AKGBaXkDjpWCsoRlawtFkXSaQCqUxTbvbyXkYA0QBE0lAOB48GtsJ57acTdZlAqlQGtNU07YjC39nAVHARBIQjgc3vO7uqb1/fjBZlwmkQmlM0+irngerj3T9BkQBE0lAOB6koXP91L3LG5N1mUAqlMY0vd3XuTH77Mw3QJQCVT+yFFo3Pk2eKD79A/CPwEWgZvlbAAAAAElFTkSuQmCC'
+_CLIENT_UI_B64['charts_sidebar'] = 'iVBORw0KGgoAAAANSUhEUgAAACkAAAAsCAAAAADdxs6ZAAACsUlEQVQ4EY3BUWiWVRjA8f+zZKY1ZM/G2iQWlHhVEXQRdIgWwizhzYR2cCaCFVkMPGViF33dBKNYhRwhqu0itFJ38I0KIboKggPBaOyioprRhWKU7cVhoZHf6iw8xPt18/5+ojQkSkOiNCRKpy4B2nQSpW74jY0k5w+cpU6Uun17TpCMH52mTpQ6Zw1JDJ46UeqcNSQxeOpEqXPWkMTgqROlzllDEoOnTpSsa8fNwF2bDUkMnjpRskef41+GJAZPnSiZswZw1pDE4KkTJXPWAM4akhg8daJkzhrAWUMSg6dOlMxZAzhrSGLw1ImSOWsAZw1JZNW5g2fJRMmcNYCzhiT+sADYY++QiZI5awBnDUkMHojBk4mSOWsAZw1JDB6IwZOJkjlrAGcNSQweiMGTiZI5awBnDUkMHojBk4mSOWsAZw1JDB6IwZOJko09y/8cPkUmSrZmx0Y6nP+wTSZKQ6I0JEpDojQkSkOiNCRKQ6I0JAr377ztl7m3tSwqOt16+WeuEWXXvpPz/eO/TpVFRaepxRmuER2YPfwJ3ND/Z/nY9lvmZle4Y+vwT8eWNhyYHv/9utFLP56eu/eRv+dPtUVHD42ukAyWC/PXj71+esPJz889eHH/YPnN999e3XMhzl+efX+pmDwjunfLblYNlk98x6uXJll/Zf3dLz8wUD7/JUwtzrDp3We+BkS3ua2sGiyLiomhVvdL913tWjvSVxYVTC3OwMGHf/v4+F+iwx+8+AWs6VlbFhUTQ63tjz95YdPRkb6yqGDqzDTQe4878qkobttbX/XvlcmyqJgYao3tfqq9f8tIX1lU0Lqp1R54KPDmR8dF6dq1s/fK3CvryqJiYqjVc2Tz8omnR/rKooI7X7vxvc9euF0WDv0hStK7vMJ/9OIKWXfPEqzrXgZRGvoHIy7iRVhV7akAAAAASUVORK5CYII='
+_CLIENT_UI_B64['continue_heading'] = 'iVBORw0KGgoAAAANSUhEUgAAAGIAAAAWCAAAAAAefRYFAAADsElEQVRIDbXBf0yUZQDA8e8DVyjTwjfBH8+WWZtQN6fFxctN0T9OV/5Itx5auEHOiWfq5jHKC5cNN1qznLg9W5lJCdpcbSc65i28Jq1kUzIG8Y8vDanmi5eUUgGBIF53x0Ft6fKf+3yEQbIJg2QTBskmDMY5CvIy+7vO/sb/0wUs6+e+CYO4hdVPETVWs3+Ie9rtuBwA6laQ0899EwYxhQccjGsuHuVeutOCXuC9JTw3wH0TBlFzv5rGhSPWLHPbw+0b/iTKkTLCJJE+SEx3WtDLv4n0Qe7CwW3+IQyialfyaUUEmLf79QEQmwpzUrtCB0egahWundunhw/XRD7Im8NwH99ur1qFi6pVuHZunx4+XBPhcG7vauDEgisvAxuLnqQzUBMhQRjAjI6UG0v6meA4tpwYS/2OVlSXE7Xn6GcFxJwv0gqJVlSXE7XnKAF32AWEnJaHlE9WEtO4mQRhAMtP8EUpk7bsxa4bLlzEsd1oxdDJjmVr6clbmnXQ0f4xvc1aIdGKoZMdy9bSk0fAHXYBIafloWQfgVq2vsDmRsYJA1Ca999hUscjfxTcwHE2586im1pR0gQNuWQP0J0W9AJaIdGKkiZoyCV7IOAOu4CQ0/LQltW6PkJ6i/HNBsYJA1jzEccrmJDVRu2bwKa3URe1QgKVXkyb7rSgF9AKiVZIoNKLaQfcYRcQclqemd9zvQd4PKMnj3HCABYHaXmRCbkNVH0IrKyl/HOtkIDfh2nTnRb0Aloh0QoJ+H2YdsAddgEhp+XJbSAh8ugd4oQBpHZkRNa3EiN7mHuJI3uB4ncpOq8VEvD7MG2604JeQCskWiEBvw/TDrhvLgRCTssz5zuCjcSdihAnDKK27OWnbR2QWrajtInOab8sHYJ6k2eua4UE/D5Mm66presArZBohQT8Pky7bgVP9zLnyxmWh8sPta27A+ljt0gQBlEpp3O53fJD5rOzGM7/9Y2dtB+6VfQ8Z7aiFRLw+zBtzuVw4OLseq2QaIUE/D5Mu9JL86HHSudjeSjbRWPtkHPHpR0kCIMYqfOJG3mtnqlncojpXXMNrZCA34dpU7YLGFygFRKtkIDfh2k/0eQAvs6ebXl44PRi4rxBxgmDOFHy6jz4K1R9BZhS8VIGg6G3+kArJOD3Ydo4Kl9xcDVfKyRaIQG/D9Nm9f4MLmw85bQ84CgrzmSsc985EoTBhFmZ/ddGSZj74M8R/mvKvL5e7iJl/shVJs00fhxlkjBINmGQbMIg2f4G5rdJsnLPXjIAAAAASUVORK5CYII='
+
+def _find_home_anchor(frame, name, roi, threshold, scales):
+    if not isinstance(frame, np.ndarray) or frame.ndim != 3 or frame.shape[2] < 3:
+        return None
+    h,w=frame.shape[:2]
+    if h<480 or w<800:return None
+    x,y,X,Y=(int(roi[0]*w),int(roi[1]*h),int(roi[2]*w),int(roi[3]*h))
+    area=cv2.cvtColor(frame[y:Y,x:X,:3],cv2.COLOR_BGR2GRAY)
+    tpl=_ui_template(name)
+    best=None
+    for scale in scales:
+        tw,th=round(tpl.shape[1]*scale),round(tpl.shape[0]*scale)
+        if tw>area.shape[1] or th>area.shape[0]:continue
+        resized=cv2.resize(tpl,(tw,th),interpolation=cv2.INTER_AREA if scale<1 else cv2.INTER_LINEAR)
+        _,score,_,loc=cv2.minMaxLoc(cv2.matchTemplate(area,resized,cv2.TM_CCOEFF_NORMED))
+        if score>=threshold and (best is None or score>best.confidence):
+            best=Match(name,x+loc[0]+tw//2,y+loc[1]+th//2,float(score),tw,th,'opencv_home_anchor')
+    return best
+
+
+def find_roblox_home_shell(frame):
+    """Home/Continue visible, but not permission to click any game.
+
+    The three independent anchors are from the reported clipped-card screen.
+    A scroll target is the visible Continue heading, never the clipped card.
+    """
+    scales=tuple(i/40 for i in range(24,57))
+    home=_find_home_anchor(frame,'home_sidebar',(0.,.055,.075,.24),.85,scales)
+    if not home:return None
+    charts=_find_home_anchor(frame,'charts_sidebar',(0.,.12,.075,.34),.83,scales)
+    if not charts or abs(home.x-charts.x)>max(home.width,charts.width)*.5:
+        return None
+    if not 1.1*home.height < charts.y-home.y < 2.3*home.height:
+        return None
+    heading=_find_home_anchor(frame,'continue_heading',(.045,.12,.30,.96),.86,scales)
+    if not heading:return None
+    return Match('home_shell',heading.x,heading.y,min(home.confidence,charts.confidence,heading.confidence),heading.width,heading.height,'opencv_home_shell')
+
+
 def find_roblox_home_game(frame):
     """Locate the AOT:R card text within Roblox Home / Continue."""
+    # Home navigation must start from a verified Home sidebar, not a title
+    # appearing on a details page, a modal or in the game itself.
+    if not _find_home_anchor(frame, 'home_sidebar', (0.,.055,.075,.24), .85,
+                             tuple(i/40 for i in range(24,57))):
+        return None
     label=_find_ui_text(frame,'home_game_title',(.02,.20,.97,.97),.84)
     if not label and isinstance(frame, np.ndarray) and frame.ndim == 3:
         # Adaptive capture rescales thin antialiased text. Preserve the original
@@ -358,16 +454,19 @@ class RobloxLeaveNavigator:
     Deliberately never guesses a fixed Home card position. Every click needs
     two successive OpenCV detections and a fresh pre-click verification.
     """
-    def __init__(self, matcher, capture, click, check, progress):
+    def __init__(self, matcher, capture, click, check, progress, scroll_home=None):
         self.matcher=matcher
         self.capture=capture
         self.click=click
         self.check=check
         self.progress=progress
+        self.scroll_home=scroll_home
 
     def _find(self, frame, state):
         if state=='leave':return find_leave_disconnect(frame)
+        if state=='stalled_leave':return find_reconnect_dialog_leave(frame)
         if state=='home_game':return find_roblox_home_game(frame)
+        if state=='home_shell':return find_roblox_home_shell(frame) if self.scroll_home is not None else None
         if state=='game_play':return find_roblox_game_play(frame)
         if state=='slot':return self.matcher.slot_a_select(frame)
         raise ValueError('Unknown navigation state')
@@ -401,8 +500,15 @@ class RobloxLeaveNavigator:
         while time.monotonic() < end:
             self.check()
             frame = self.capture()
+            # A visible AOT:R card always wins over the scroll-only shell,
+            # even while the card is accumulating its second confirmation.
+            card_seen = False
             for state in states:
                 hit = self._find(frame, state)
+                if state == 'home_game':
+                    card_seen = bool(hit)
+                if state == 'home_shell' and card_seen:
+                    hit = None
                 count, last = history[state]
                 if hit and last and abs(hit.x-last.x) < 20 and abs(hit.y-last.y) < 20:
                     count += 1
@@ -420,7 +526,12 @@ class RobloxLeaveNavigator:
         if not hit:
             raise ReconnectError(f'{title}: {state} not found; no blind click')
         self.check()
-        fresh=self._find(self.capture(),state)
+        frame=self.capture()
+        if state=='stalled_leave':
+            for target in ('slot','game_play','home_game','home_shell'):
+                if self._find(frame,target):
+                    raise ReconnectError('Reconnect progressed before fallback Leave; no click')
+        fresh=self._find(frame,state)
         if not fresh or abs(fresh.x-hit.x)>20 or abs(fresh.y-hit.y)>20:
             raise ReconnectError(f'{title}: target moved before clicking')
         self.progress(0,10,title,'Clicking',1)
@@ -436,7 +547,36 @@ class RobloxLeaveNavigator:
         self.progress(0,10,title,'Confirmed',1)
         return observed, next_hit
 
-    def run(self, first_frame=None):
+    def _reveal_home_game(self):
+        """Bounded scroll, only on stable verified Home; never click a partial tile."""
+        if self.scroll_home is None:
+            raise ReconnectError('Home scrolling unavailable')
+        for attempt in range(1, 6):
+            state, hit = self._wait_any(('slot','game_play','home_game','home_shell'), 6)
+            if state in ('slot','game_play','home_game'):
+                return state
+            if state != 'home_shell' or hit is None:
+                raise ReconnectError('Roblox Home no longer verified; no scroll')
+            self.check()
+            frame = self.capture()
+            # A new full target or page wins over scrolling.
+            for target in ('slot','game_play','home_game'):
+                if self._find(frame,target):
+                    verified=self._wait(target,6)
+                    if verified:return target
+                    raise ReconnectError('Home target changed; no scroll')
+            fresh=self._find(frame,'home_shell')
+            if (not fresh or abs(fresh.x-hit.x)>20 or abs(fresh.y-hit.y)>20
+                    or self._find(frame,'leave')):
+                raise ReconnectError('Home changed before scrolling')
+            self.progress(0,10,'Reveal AOT:R Continue card','Scrolling',attempt)
+            self.scroll_home(fresh)
+            time.sleep(.6)
+        state, hit=self._wait_any(('slot','game_play','home_game'),6)
+        if hit:return state
+        raise ReconnectError('AOT:R card not visible after 5 verified scrolls; no blind click')
+
+    def run(self, first_frame=None, reconnect_stalled=False):
         """Handle both Leave outcomes (Home/detail) plus already-open screens.
 
         The game detail page is never treated as Roblox Home. Every target is
@@ -449,14 +589,22 @@ class RobloxLeaveNavigator:
         if find_leave_disconnect(frame):
             next_state, _ = self._click_verified(
                 'leave', 'Leave disconnected game',
-                ('slot', 'game_play', 'home_game'), timeout=65)
+                ('slot', 'game_play', 'home_game', 'home_shell'), timeout=65)
         elif find_roblox_game_play(frame):
             next_state = 'game_play'
         elif find_roblox_home_game(frame):
             next_state = 'home_game'
+        elif self.scroll_home is not None and find_roblox_home_shell(frame):
+            next_state = 'home_shell'
+        elif reconnect_stalled and find_reconnect_dialog_leave(frame):
+            next_state, _ = self._click_verified(
+                'stalled_leave', 'Leave stalled Reconnect',
+                ('slot', 'game_play', 'home_game', 'home_shell'), timeout=65)
         else:
             next_state, _ = self._wait_any(
-                ('slot', 'game_play', 'home_game'), timeout=25)
+                ('slot', 'game_play', 'home_game', 'home_shell'), timeout=25)
+        if next_state == 'home_shell':
+            next_state = self._reveal_home_game()
         if next_state == 'slot':
             return True
         if next_state == 'home_game':
@@ -470,6 +618,42 @@ class RobloxLeaveNavigator:
                                  'slot', timeout=100)
             return True
         raise ReconnectError('Roblox Home / AOT:R game page / Slot A not verified')
+
+    def wait_after_reconnect(self, timeout=85., stuck_for=12.):
+        """Wait for genuine progress; leave only a persistently verified modal.
+
+        Unknown/loading frames never authorize Leave. A Home, game detail
+        or Slot A observation takes precedence over the watchdog. A modal
+        which disappears resets the continuous observation interval.
+        """
+        end=time.monotonic()+timeout
+        since=last_at=None
+        last=None
+        while time.monotonic()<end:
+            self.check()
+            frame=self.capture()
+            if self.matcher.slot_a_select(frame):
+                return True
+            if find_leave_disconnect(frame):
+                return self.run(first_frame=frame)
+            # A new verified Home/detail screen is progress, even without Slot A.
+            if (find_roblox_home_game(frame) or find_roblox_game_play(frame)
+                    or (self.scroll_home is not None and find_roblox_home_shell(frame))):
+                return self.run(first_frame=frame)
+            hit=find_reconnect_dialog_leave(frame)
+            now=time.monotonic()
+            if hit:
+                if (last is None or now-last_at>5. or
+                        abs(hit.x-last.x)>20 or abs(hit.y-last.y)>20):
+                    since=now
+                if now-since>=stuck_for:
+                    self.progress(0,10,'Reconnect stalled: verified Leave fallback','Retrying',1)
+                    return self.run(first_frame=frame,reconnect_stalled=True)
+                last,last_at=hit,now
+            else:
+                since=last_at=last=None
+            time.sleep(.45)
+        raise ReconnectError('Slot A/Home not verified after Reconnect; no blind Leave')
 
 
 

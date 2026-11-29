@@ -1,0 +1,115 @@
+{
+  "retry": {
+    "checkpoint_sha256": "886ed267db757ae0fb27586c25d24ec6160856f0db8d2e5febe8ca182886569d",
+    "labels": [
+      "other",
+      "retry"
+    ],
+    "shape": [
+      1,
+      3,
+      32,
+      128
+    ],
+    "preprocessing": "RGB PIL bilinear, NCHW float32 /255",
+    "confidence_threshold": 0.98,
+    "research_only": true,
+    "torch_pool_parity": {
+      "n": 128,
+      "max_logit_delta": 7.62939453125e-06,
+      "max_probability_delta": 1.1920928955078125e-07,
+      "top1_mismatch": 0,
+      "threshold_mismatch": 0,
+      "pass_parity": true
+    },
+    "onnx_status": "parity_pass",
+    "onnx_parity": {
+      "n": 128,
+      "max_logit_delta": 1.52587890625e-05,
+      "max_probability_delta": 1.1920928955078125e-07,
+      "top1_mismatch": 0,
+      "threshold_mismatch": 0,
+      "pass_parity": true
+    },
+    "onnx_sha256": "cb1b6b0ee9206b12231d5bab8601b3a9f08c5a717fab3c83325ea33c7de133bb",
+    "onnx_version": "1.20.1",
+    "ort_version": "1.25.0"
+  },
+  "terminal": {
+    "checkpoint_sha256": "85ad135f4924c4bf97e5276262ea980dd6127bc4a104db49036f08a1cd0cb0ec",
+    "labels": [
+      "mission_completed",
+      "mission_failed",
+      "other"
+    ],
+    "shape": [
+      1,
+      3,
+      32,
+      128
+    ],
+    "preprocessing": "RGB PIL bilinear, NCHW float32 /255",
+    "confidence_threshold": 0.98,
+    "research_only": true,
+    "torch_pool_parity": {
+      "n": 128,
+      "max_logit_delta": 7.62939453125e-06,
+      "max_probability_delta": 3.4924596548080444e-09,
+      "top1_mismatch": 0,
+      "threshold_mismatch": 0,
+      "pass_parity": true
+    },
+    "onnx_status": "parity_pass",
+    "onnx_parity": {
+      "n": 128,
+      "max_logit_delta": 1.52587890625e-05,
+      "max_probability_delta": 1.1920928955078125e-07,
+      "top1_mismatch": 0,
+      "threshold_mismatch": 0,
+      "pass_parity": true
+    },
+    "onnx_sha256": "35c060ea234ff48b9aa9a7ce153e742c61c6f489014e0459f1152f3f7305fb2a",
+    "onnx_version": "1.20.1",
+    "ort_version": "1.25.0"
+  },
+  "loot": {
+    "checkpoint_sha256": "05d1af6bc3648c99ff751bde3477d90abd73b46570fa42a00e1dcc3bbd78ed5d",
+    "labels": [
+      "__background__",
+      "loot_body",
+      "loot_defence",
+      "loot_offence",
+      "loot_scroll",
+      "loot_support"
+    ],
+    "shape": [
+      1,
+      3,
+      48,
+      48
+    ],
+    "preprocessing": "RGB PIL bilinear, NCHW float32 /255",
+    "confidence_threshold": 0.98,
+    "research_only": true,
+    "torch_pool_parity": {
+      "n": 75,
+      "max_logit_delta": 0.0,
+      "max_probability_delta": 0.0,
+      "top1_mismatch": 0,
+      "threshold_mismatch": 0,
+      "pass_parity": true
+    },
+    "onnx_status": "parity_pass",
+    "onnx_parity": {
+      "n": 75,
+      "max_logit_delta": 1.52587890625e-05,
+      "max_probability_delta": 3.725290298461914e-07,
+      "top1_mismatch": 0,
+      "threshold_mismatch": 0,
+      "pass_parity": true
+    },
+    "onnx_sha256": "7e0bb8de629ac40deb4f051e939fb87d0f2295292d13345c2781f1046dc01ce3",
+    "onnx_version": "1.20.1",
+    "ort_version": "1.25.0"
+  }
+}

@@ -4,9 +4,9 @@
 
 The Bums Macro is an independent keyboard/mouse automation application for Roblox: Attack on Titan Revolution. It is not affiliated with Roblox or the game. Use it in accordance with applicable game rules.
 
-> **Status:** v1.4.3 Auto Update Safe Idle development candidate for Windows. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
+> **Status:** v1.4.4 source cleanup / Female Raid Heatwave Repeat ACK candidate for Windows. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
 
-## Quick start — TheBumsMacro_v1.4.3 source
+## Quick start — TheBumsMacro_v1.4.4 source
 
 **Extra Failsafe hotfix:** Level 1 keeps the original rescue. Level 2 triggers at twice the active mission/raid deadline if the round has not ended, interrupts rescue, verifies the Roblox menu / Leave / Confirm Leave sequence, and hands off to the existing Auto Rejoin route if enabled and configured. If Leave or Rejoin cannot be verified, the macro stops safely. This candidate has offline tests only; live Windows/Roblox verification remains outstanding.
 
@@ -116,7 +116,7 @@ independently verified model is installed, the UI explicitly displays
 Standard/OpenCV ACTIVE and Opt-in pending. The opt-in preference is saved;
 restart or toggle off/on with the macro stopped to retry model initialization.
 No unvalidated model is enabled. Standard/OpenCV continues to work. Model training uses **one shared model for all users**, not
-one model per machine. See `developer/HYBRID_TRAINING_GUIDE.txt` for developer dataset/training steps.
+one model per machine. Training utilities, regression fixtures and research reports are retained in the separate development archive, not in this runtime source tree.
 
 **When a verified shared model is released**, it will be shipped with the app.
 `setup.bat` will automatically install its CPU runtime for source users;
