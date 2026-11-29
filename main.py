@@ -35,9 +35,13 @@ import thebums_reconnect as image_rc
 import thebums_extra_failsafe as extra_fs
 from thebums_skill_scheduler import BloodSkillScheduler
 from thebums_hybrid_ai import CpuOnnxBackend, HybridAdvisor
-from thebums_update_download import download_verified, DownloadCancelled, DownloadNetworkError
-from thebums_update_handoff import (start_windows_helper, wait_until_ready,
+from thebums_update_download import download_verified, validate_release, DownloadCancelled, DownloadNetworkError
+from thebums_update_handoff import (prepare_helper, verify_staged, diagnostic,
+                                    HandoffCancelled, HandoffUncertain, HandoffIntegrityError,
                                     authorize_install, cancel_uncommitted)
+from thebums_update_recovery import (reservation_gate, recover_abandoned, write_journal,
+                                     digest_file, require_space)
+from thebums_diagnostics import make_report, save_report
 from thebums_features import ConfigPresetStore, SessionHistory, ErrorSnapshotStore, UpdateHistory, _atomic_json
 
 IS_WIN = sys.platform == "win32"
@@ -190,7 +194,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.4.5"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.4.6"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -252,13 +256,23 @@ LOOT_FILES = {                       # kind -> template file (the icon only, no 
     "female_serum": "loot_female_serum.png",       # blue
     "beast_serum": "loot_beast_serum.png",         # brown
     "colossal_serum": "loot_colossal_serum.png",   # red
+    "crystal_necklace": "loot_crystal_necklace.png",
+    "female_scars": "loot_female_scars.png",
+    "female_shard": "loot_female_shard.png",
 }
 # Additional pictures that still count as the SAME loot kind.
 # Example: if either loot_scroll.png OR loot_scroll2.png is seen on the same result screen,
 # it still records exactly one Scroll.
 EXTRA_LOOT_FILES = {
     "scroll": ("loot_scroll2.png",),
+    # Same legacy vessel key: Scarlet Blossom must never be counted twice.
+    "vessel": ("loot_scarlet_blossom.png",),
 }
+FEMALE_LOOT_KINDS = ("crystal_necklace", "female_scars", "female_shard")
+FEMALE_LOOT_NAMES = {"crystal_necklace": "Crystal Necklace",
+                     "vessel": "Scarlet Blossom",
+                     "female_scars": "Female Scars",
+                     "female_shard": "Female Shard"}
 FRAGMENT_KINDS = ("body", "defence", "offence", "support")
 SERUM_KINDS = ("attack_serum", "armor_serum", "female_serum", "beast_serum", "colossal_serum")
 
@@ -274,7 +288,8 @@ def active_loot_kinds():
     is_raid = raid_counting()
     return [k for k in LOOT_FILES
             if (k != "attack_vessel" or is_attack)
-            and (k != "vessel" or (is_raid and not is_attack))]
+            and (k != "vessel" or (is_raid and not is_attack))
+            and (k not in FEMALE_LOOT_KINDS or settings["family"] == "Female Raid")]
 LOOT_THRESHOLD = 0.75     # lower it if loot is missed, raise it if you get false hits
 LOOT_SCAN_TIME = 2.3      # allow loot icons to fade in before clicking Retry
 LOOT_SCAN_STEP = 0.25     # seconds between looks during that time
@@ -1183,6 +1198,7 @@ DEFAULT_WEBHOOK = {
     "use_bot": False,       # True = send with a Discord bot (and obey its !commands) instead of the webhook
     "bot_token": "",        # the bot's token
     "channel_id": "",       # the channel the bot posts in and listens to
+    "loot_emoji_ids": {},   # optional guild emoji IDs for webhook-only loot fields
 }
 
 DEFAULT_FAILSAFE = {
@@ -3049,6 +3065,61 @@ def mention_id():
     return uid if wh["mention"] and uid.isdigit() else ""
 
 
+def loot_icon_strip(embed):
+    """Render actual bundled loot PNGs if an applicable embed lacks inline emoji IDs.
+
+    The counts come from the already-built embed, not live settings or counters.
+    Only mode-specific loot fields qualify. Never fabricate a Discord emoji ID.
+    Returns (title, PNG bytes) or None. The original screenshot is not modified.
+    """
+    if not isinstance(embed, dict):
+        return None
+    fields = {f.get("name"): f.get("value", "") for f in embed.get("fields", [])}
+    female = (("SCARLET BLOSSOM", "emoji_scarlet_blossom.png"),
+              ("CRYSTAL NECKLACE", "emoji_crystal_necklace.png"),
+              ("FEMALE SCARS", "emoji_female_scars.png"),
+              ("FEMALE SHARD", "emoji_female_shard.png"))
+    attack = (("PRIMORDIAL DEVIL", "primordial_devil.png"),)
+    if all(label in fields for label, _ in female):
+        items, heading = female, "Female Raid loot icons"
+    elif all(label in fields for label, _ in attack):
+        items, heading = attack, "Attack Titan Raid loot icon"
+    else:
+        return None
+    if all(re.search(r"<a?:\w+:\d+>", fields[label]) for label, _ in items):
+        return None
+    rows = (len(items) + 1) // 2
+    cols = min(2, len(items))
+    width, height = 240, 70
+    canvas = np.full((height * rows, width * cols, 3), (44, 42, 38), dtype=np.uint8)
+    for n, (label, filename) in enumerate(items):
+        value = re.search(r"\*\*(\d+)\*\*", fields[label])
+        if not value:
+            return None
+        x, y = (n % cols) * width, (n // cols) * height
+        cv2.rectangle(canvas, (x+4, y+4), (x+width-5, y+height-5), (57, 54, 52), -1)
+        with open(asset_path(filename), "rb") as stream:
+            icon = cv2.imdecode(np.frombuffer(stream.read(), dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+        if icon is None or icon.ndim != 3 or icon.shape[2] not in (3, 4):
+            return None
+        scale = 42 / max(icon.shape[:2])
+        icon = cv2.resize(icon, (max(1, round(icon.shape[1]*scale)), max(1, round(icon.shape[0]*scale))),
+                          interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_NEAREST)
+        iy, ix = y+(height-icon.shape[0])//2, x+12+(42-icon.shape[1])//2
+        patch = canvas[iy:iy+icon.shape[0], ix:ix+icon.shape[1]]
+        if icon.shape[2] == 4:
+            alpha = icon[:, :, 3:4].astype(np.float32)/255.0
+            patch[:] = (icon[:, :, :3]*alpha + patch*(1-alpha)).round().astype(np.uint8)
+        else:
+            patch[:] = icon
+        cv2.putText(canvas, label, (x+63, y+25), cv2.FONT_HERSHEY_SIMPLEX,
+                    .42, (215, 210, 205), 1, cv2.LINE_AA)
+        cv2.putText(canvas, value.group(1), (x+63, y+51), cv2.FONT_HERSHEY_SIMPLEX,
+                    .64, (245, 245, 245), 1, cv2.LINE_AA)
+    ok, encoded = cv2.imencode(".png", canvas)
+    return (heading, encoded.tobytes()) if ok else None
+
+
 def post_webhook(text, png=None, ping=True, title="thebums", embed=None, disconnect_ping=False):
     """Send one message (optionally with a PNG picture). Blocks; returns (ok, message)."""
     url = webhook_url()
@@ -3064,26 +3135,38 @@ def post_webhook(text, png=None, ping=True, title="thebums", embed=None, disconn
            and disconnect_id.isdigit() else mention_id() if ping else "")
     payload = {"content": f"<@{uid}> {text}" if uid else text,
                "allowed_mentions": {"users": [uid]} if uid else {"parse": []}}
+    files = []
     if embed is not None:
         payload["embeds"] = [embed]
-    if png is None:
+    if png is not None:
+        base = embed if embed is not None else {"title": title, "color": 0x3B82F6}
+        payload["embeds"] = [dict(base, image={"url": "attachment://stats.png"})]
+        files.append(("stats.png", png))
+    try:
+        strip = loot_icon_strip(embed)
+    except Exception as exc:  # icon rendering must never prevent sending the original report
+        log(f"Discord loot artwork: {type(exc).__name__}")
+        strip = None
+    if strip is not None:
+        heading, artwork = strip
+        payload.setdefault("embeds", []).append({"title": heading,
+            "color": embed.get("color", 0xA855F7), "image": {"url": "attachment://loot-icons.png"}})
+        files.append(("loot-icons.png", artwork))
+    if not files:
         body = json.dumps(payload).encode("utf-8")
         headers = {"Content-Type": "application/json"}
     else:
-        base = embed if embed is not None else {"title": title, "color": 0x3B82F6}
-        payload["embeds"] = [dict(base, image={"url": "attachment://stats.png"})]
         boundary = uuid.uuid4().hex
-        body = b"".join([
-            (f"--{boundary}\r\n"
-             'Content-Disposition: form-data; name="payload_json"\r\n'
-             "Content-Type: application/json\r\n\r\n").encode(),
-            json.dumps(payload).encode("utf-8"), b"\r\n",
-            (f"--{boundary}\r\n"
-             'Content-Disposition: form-data; name="files[0]"; filename="stats.png"\r\n'
-             "Content-Type: image/png\r\n\r\n").encode(),
-            png, b"\r\n",
-            f"--{boundary}--\r\n".encode(),
-        ])
+        chunks = [(f"--{boundary}\r\n"
+                   'Content-Disposition: form-data; name="payload_json"\r\n'
+                   "Content-Type: application/json\r\n\r\n").encode(),
+                  json.dumps(payload).encode("utf-8"), b"\r\n"]
+        for i, (filename, data) in enumerate(files):
+            chunks.extend([(f"--{boundary}\r\n"
+                           f'Content-Disposition: form-data; name="files[{i}]"; filename="{filename}"\r\n'
+                           "Content-Type: image/png\r\n\r\n").encode(), data, b"\r\n"])
+        chunks.append(f"--{boundary}--\r\n".encode())
+        body = b"".join(chunks)
         headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
     headers["User-Agent"] = "thebums-macro/1.0"   # Discord rejects the default python user agent
     if settings["webhook"]["use_bot"]:
@@ -3330,7 +3413,9 @@ def loot_parts(found):
     if "attack_vessel" in found:
         parts.append("1 Primordial Devil vessel")
     elif "vessel" in found and raid:
-        parts.append("1 vessel")
+        parts.append("1 Scarlet Blossom" if settings["family"] == "Female Raid" else "1 vessel")
+    if settings["family"] == "Female Raid":
+        parts.extend("1 " + FEMALE_LOOT_NAMES[k] for k in FEMALE_LOOT_KINDS if k in found)
     frags = [k for k in FRAGMENT_KINDS if k in found]
     if frags:
         parts.append(f"{len(frags)} fragment{'s' if len(frags) != 1 else ''} ({', '.join(frags)})")
@@ -3353,6 +3438,10 @@ LOOT_EMOJI = {"scroll": "<:scroll:1502824781207310346>", "body": "<:body:1566849
               # No existing public Discord emoji ID for the supplied Primordial Devil icon.
               # Bot mode uploads the exact supplied local image; webhook mode shows its name.
               "attack_vessel": "",
+              # Default Female Raid Discord emojis supplied by the maintainer.
+              "crystal_necklace": "<:CrystalNecklace:1502942898407211038>",
+              "female_scars": "<:FemaleScars:1503127616817725712>",
+              "female_shard": "<:FemaleShard:1503147041470152764>",
               "attack_serum": "<:AttackSerum:1566849853684715661>",
               "armor_serum": "<:ArmoredSerum:1566849901071962163>",
               "female_serum": "<:FemaleSerum:1566849755076759693>",
@@ -3413,15 +3502,18 @@ def bot_emoji_map():
         for key, markup in LOOT_EMOJI.items():
             # Aggregate icons provided by The Bums replace the originals only for these two totals.
             # Other item emojis retain their existing source images.
-            custom = key in ("fragments", "serums", "attack_vessel")
-            name = (EMOJI_PREFIX + ("gold_fragments_v6" if key == "fragments"
+            female_icon = key in FEMALE_LOOT_NAMES
+            custom = female_icon or key in ("fragments", "serums", "attack_vessel")
+            name = (EMOJI_PREFIX + ("scarlet_blossom" if key == "vessel" else key)
+                    if female_icon else (EMOJI_PREFIX + ("gold_fragments_v6" if key == "fragments"
                                     else "red_serums_v6" if key == "serums"
-                                    else "primordial_evil_v10")) if custom else EMOJI_PREFIX + key
+                                    else "primordial_evil_v10")) if custom else EMOJI_PREFIX + key)
             try:
                 if name not in ids:
                     if custom:
-                        image_file = ("primordial_devil.png" if key == "attack_vessel"
-                                      else "emoji_" + key + ".png")
+                        image_file = (("emoji_scarlet_blossom.png" if key == "vessel" else "emoji_" + key + ".png")
+                                      if female_icon else ("primordial_devil.png" if key == "attack_vessel"
+                                      else "emoji_" + key + ".png"))
                         with open(asset_path(image_file), "rb") as pic:
                             img = pic.read()
                     else:
@@ -3446,11 +3538,26 @@ def loot_emoji(key):
     mode ('' when that copy is not available, so no broken :name: text shows up)."""
     if settings["webhook"]["use_bot"]:
         return bot_emoji_map().get(key, "")
+    # An incoming webhook cannot register a PNG as an emoji. Use an explicitly
+    # configured server emoji ID when available; otherwise send the local artwork.
+    names = {"vessel": "ScarletBlossom", "attack_vessel": "PrimordialDevil",
+             "crystal_necklace": "CrystalNecklace", "female_scars": "FemaleScars",
+             "female_shard": "FemaleShard"}
+    configured = settings["webhook"].get("loot_emoji_ids", {})
+    if key in names and isinstance(configured, dict):
+        raw = str(configured.get(key, "")).strip()
+        match = re.fullmatch(r"([0-9]{17,20})|<a?:[A-Za-z0-9_]+:([0-9]{17,20})>", raw)
+        if match:
+            emoji_id = match.group(1) or match.group(2)
+            if int(emoji_id) > 0:
+                return f"<:{names[key]}:{emoji_id}>"
     return LOOT_EMOJI.get(key, "")
 
 
 def loot_name(kind):
     """Human-readable item names for status messages and Discord reports."""
+    if kind in FEMALE_LOOT_KINDS or (kind == "vessel" and settings["family"] == "Female Raid"):
+        return FEMALE_LOOT_NAMES[kind]
     return {"attack_vessel": "Primordial Devil", "attack_serum": "Attack Serum"}.get(
         kind, kind.replace("_", " ").capitalize())
 
@@ -3470,8 +3577,9 @@ def mission_embed(result, found, mission_seconds=None):
     snap = snapshot()
     done = snap["completed"] + snap["failed"]
     rate = f"{100 * snap['completed'] // done}%" if done else "-"
+    female_items = FEMALE_LOOT_KINDS if settings["family"] == "Female Raid" else ()
     got = [f"{loot_emoji(k)} {loot_name(k)}".strip()
-           for k in (((main_item,) + serum_kinds + FRAGMENT_KINDS) if raid
+           for k in (((main_item,) + female_items + serum_kinds + FRAGMENT_KINDS) if raid
                      else ((main_item,) + FRAGMENT_KINDS + serum_kinds)) if k in found]
     run = fmt_time(time.time() - report["t0"]) if report["t0"] else "--:--"
     length = fmt_time(mission_seconds) if mission_seconds else "--:--"
@@ -3483,10 +3591,12 @@ def mission_embed(result, found, mission_seconds=None):
     def emo(k, name=None):   # a loot count with its emoji, like the app's coloured dots
         return field(name or k.upper(), f"{loot_emoji(k)} **{loot.get(k, 0)}**".strip())
     if raid:   # Raid-specific Vessel and Serum, then the 4 fragments
-        loot_fields = [emo(main_item, "VESSELS"),
+        loot_fields = [emo(main_item, "PRIMORDIAL DEVIL" if attack_raid else
+                           "SCARLET BLOSSOM" if female_items else "VESSELS"),
                        emo("attack_serum", "ATTACK SERUM") if attack_raid
                        else emo("female_serum", "FEMALE SERUM"),
-                       *(emo(k) for k in FRAGMENT_KINDS)]
+                       *(emo(k) for k in FRAGMENT_KINDS),
+                       *(emo(k, FEMALE_LOOT_NAMES[k].upper()) for k in female_items)]
     else:
         loot_fields = [field("FRAGMENTS", f"{loot_emoji('fragments')} **{snap['fragments']}**"),
                        emo("scroll", ui_word("scrolls").upper()),
@@ -4743,7 +4853,7 @@ def log(msg):
     # Ring buffer reuses existing activity messages; no background disk writes.
     with _recent_logs_lock:
         _recent_logs.append(str(msg)[:600])
-    ev.put(("log", msg))
+    ev.put(("log", msg, time.strftime("%H:%M:%S")))
 
 
 # No network access, automation or input is performed by this observer.
@@ -5248,7 +5358,7 @@ def start_macro(manual=False):
     with _update_install_guard:
         if running():
             return
-        if _update.get('install_launched') or _update.get('handoff_uncertain'):
+        if _update.get('install_launched') or _update.get('handoff_pending') or _update.get('handoff_uncertain'):
             log('Macro start refused: application update is already installing or needs recovery')
             return
         if settings.get('background_mode', False):
@@ -6995,7 +7105,8 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                     _shadow_loot.append((kind, (ax+x0, ay+y0, asc, aw, ah)))
             # No AI shortcut in the one-frame fast path; a successful AI-assisted
             # loot observation still needs to appear in two consecutive captures.
-            if best is None and frame is None and uncertain is not None:
+            if (best is None and frame is None and uncertain is not None
+                    and kind not in FEMALE_LOOT_KINDS):
                 cand, cand_size = uncertain
                 if hybrid_confirm(crop, 'loot_' + kind, cand, threshold):
                     best, size = cand, cand_size
@@ -9130,6 +9241,8 @@ def macro_main():
                 _loot_templates[quality] = {}
                 _loot_extra_templates[quality] = {}
                 for kind, filename in LOOT_FILES.items():
+                    if kind in FEMALE_LOOT_KINDS and settings["family"] != "Female Raid":
+                        continue
                     try:
                         _loot_templates[quality][kind] = load_template(
                             os.path.join(folder, filename))
@@ -9139,7 +9252,19 @@ def macro_main():
                                 for f in LOOT_FILES.values()):
                             tag = "" if quality == "normal" else " (low quality)"
                             pass            # a missing picture is not logged
-                    for extra_name in EXTRA_LOOT_FILES.get(kind, ()): 
+                    if quality == "low" and settings["family"] == "Female Raid" and kind in FEMALE_LOOT_KINDS and kind not in _loot_templates[quality]:
+                        # Fall back to the verified normal artwork, not a fabricated low-quality template.
+                        if kind in _loot_templates["normal"]:
+                            _loot_templates[quality][kind] = _loot_templates["normal"][kind]
+                    if kind == "vessel" and settings["family"] != "Female Raid":
+                        continue
+                    if (kind == "vessel" and quality == "low"
+                            and kind not in _loot_templates[quality]):
+                        try:
+                            _loot_templates[quality][kind] = load_template("loot_scarlet_blossom.png")
+                        except FileNotFoundError:
+                            pass
+                    for extra_name in EXTRA_LOOT_FILES.get(kind, ()):
                         try:
                             _loot_extra_templates[quality].setdefault(kind, []).append(
                                 load_template(os.path.join(folder, extra_name)))
@@ -10028,7 +10153,8 @@ def style_title_bar(root, bg_hex):
 
 # ------------------------------- updater --------------------------------
 _update = {'busy':False,'staged':None,'release':None,'install_launched':False,
-           'prompted':False,'lockfile':None,'downloading':False,'cancel':None}
+           'prompted':False,'lockfile':None,'downloading':False,'cancel':None,
+           'handoff_pending':False,'handoff_cancel':None}
 _update_install_guard = threading.Lock()  # serializes Start/Stop with final safe-idle installation
 
 
@@ -10126,7 +10252,11 @@ def start_update_check(manual=False):
     _update["busy"] = True
     if manual:
         log("Checking for updates...")
-    threading.Thread(target=_update_check_worker, args=(manual,), daemon=True).start()
+    try:
+        threading.Thread(target=_update_check_worker, args=(manual,), daemon=True).start()
+    except Exception as exc:
+        _update['busy']=False
+        log(f'Could not start update check: {type(exc).__name__}')
 
 
 def can_install_update():
@@ -10145,28 +10275,45 @@ def can_install_update():
 def acquire_update_lock():
     """Process-wide update reservation in the EXE directory, shared across instances."""
     name=sys.executable+'.updating'
-    try:
+    with reservation_gate(sys.executable):
+        if os.path.exists(name) and not recover_abandoned(sys.executable):
+            log('Update reservation is active or cannot be safely recovered. Current EXE kept; use the official release if needed.')
+            return False
+        # A journal from an earlier transaction must not match a recycled PID.
+        try:os.remove(sys.executable+'.update-journal.json')
+        except FileNotFoundError:pass
         descriptor=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-    except FileExistsError:
-        # Age alone cannot prove the previous process or PowerShell installer is dead.
-        # Never remove a reservation that may still protect an installation.
         try:
-            age=max(0,int(time.time()-os.path.getmtime(name)))
-            log(f'Update reservation exists ({age}s old). If stuck, close all macro and updater processes before clearing .updating and .new files.')
-        except OSError:pass
-        return False
+            with os.fdopen(descriptor,'wb') as f:
+                f.write(str(os.getpid()).encode('ascii'))
+                f.flush()
+                os.fsync(f.fileno())
+            write_journal(sys.executable,os.getpid(),'reserved')
+        except Exception:
+            try:os.remove(name)
+            except OSError:pass
+            raise
+        _update['lockfile']=name
+        return True
+
+
+def owns_update_lock(name):
+    if not name:return False
     try:
-        os.write(descriptor,str(os.getpid()).encode('ascii'))
-    finally:
-        os.close(descriptor)
-    _update['lockfile']=name
-    return True
+        with open(name,encoding='ascii') as f:
+            return f.read().strip()==str(os.getpid())
+    except (OSError,UnicodeError):
+        return False
 
 
 def release_update_lock():
     name=_update.get('lockfile')
     if name:
-        try:os.remove(name)
+        try:
+            if owns_update_lock(name):
+                try:os.remove(name[:-len('.updating')]+'.update-journal.json')
+                except FileNotFoundError:pass
+                os.remove(name)
         except OSError:pass
         _update['lockfile']=None
 
@@ -10175,20 +10322,31 @@ def _install_update_worker(info):
     """ONLY download + verify. Actual installation is a later safe-idle-gated event."""
     exe=sys.executable
     new_path=exe+'.new'
+    reuse=False
     try:
         if not IS_WIN or not getattr(sys,'frozen',False):
             raise RuntimeError('Auto-install requires the official Windows EXE build')
-        if not info.get('digest','').startswith('sha256:'):
-            raise RuntimeError('Release has no SHA-256 digest; refusing automatic installation')
-        if info.get('size') and (info['size']<1_000_000 or info['size']>500_000_000):
-            raise RuntimeError('Unexpected release file size')
+        validate_release(info, UPDATE_REPO)
         if update_history().blocked(info['tag'],info['digest']):
             raise RuntimeError('This failed release is blocked from automatic reinstallation')
-        log(f"Downloading verified update {info['tag']}...")
-        def progress(done,total,speed,eta):
-            ev.put(('update_progress',done,total,speed,eta))
-        download_verified(info,new_path,repo=UPDATE_REPO,cancel=_update['cancel'],
-                          progress=progress,status=log,timeout=UPDATE_TIMEOUT)
+        if os.path.isfile(new_path):
+            try:
+                verify_staged(new_path,info['digest'],info.get('size'),_update['cancel'])
+                reuse=True
+            except HandoffCancelled as exc:
+                raise DownloadCancelled('Download cancelled') from exc
+            except HandoffIntegrityError:
+                # Old/incomplete bytes cannot be used for a different release.
+                os.remove(new_path)
+        require_space(exe, 0 if reuse else (info.get('size') or 500_000_000))
+        if reuse:
+            log('Update: retained staged EXE reverified against the current release')
+        else:
+            log(f"Downloading verified update {info['tag']}...")
+            def progress(done,total,speed,eta):
+                ev.put(('update_progress',done,total,speed,eta))
+            download_verified(info,new_path,repo=UPDATE_REPO,cancel=_update['cancel'],
+                              progress=progress,status=log,timeout=UPDATE_TIMEOUT)
         if _update['cancel'].is_set():
             raise DownloadCancelled('Download cancelled')
         update_history().record(info['tag'],'downloaded',info['digest'])
@@ -10202,8 +10360,9 @@ def _install_update_worker(info):
             update_history().record(info.get('tag','unknown'),
                 'download_cancelled' if cancelled else 'download_failed',info.get('digest',''),str(exc))
         finally:
-            try:os.remove(new_path)
-            except OSError:pass
+            if not reuse or cancelled:
+                try:os.remove(new_path)
+                except OSError:pass
             release_update_lock()
         if not cancelled and info.get('manual'):
             ev.put(('update_download_failed',))
@@ -10234,8 +10393,14 @@ def install_update(info):
         log('Auto Update requires the official one-file EXE. Download the complete release manually.')
         if info.get('manual'):ev.put(('update_download_failed',))
         return
-    if not acquire_update_lock():
-        log('Another The Bums instance is already preparing an update')
+    try:
+        reserved=acquire_update_lock()
+    except OSError as exc:
+        log(f'Cannot prepare update in the EXE folder: {exc}')
+        reserved=False
+    if not reserved:
+        log('Update reservation is unavailable; close other instances or use the official release')
+        if info.get('manual'):ev.put(('update_download_failed',))
         return
     _update['busy']=True
     _update['downloading']=True
@@ -10252,72 +10417,130 @@ def install_update(info):
 
 
 def launch_staged_update():
-    """Only close after the trusted local helper acknowledges a safe-idle-gated handoff."""
-    if not can_install_update():return False
-    info=_update.get('release')
-    staged=_update.get('staged')
-    if not info or not staged or not os.path.isfile(staged):return False
-    if _update.get('install_launched') or _update.get('handoff_uncertain'):return False
-    if not supports_exe_update():return False
-    bundled_helper=os.path.join(getattr(sys,'_MEIPASS',app_dir()),'updater.ps1')
-    if not os.path.isfile(bundled_helper):
-        log('The bundled updater helper was not found')
-        return False
+    """Reserve installation before starting the non-GUI handoff worker."""
     with _update_install_guard:
-        if (not can_install_update() or _update.get('install_launched')
-                or _update.get('handoff_uncertain')):
+        info=_update.get('release')
+        staged=_update.get('staged')
+        if (not info or not staged
+                or not can_install_update() or not supports_exe_update()
+                or _update.get('install_launched') or _update.get('handoff_pending')
+                or _update.get('handoff_uncertain') or _update.get('downloading')):
             return False
-        _update['install_launched']=True
-    process=None
-    helper=None
-    ready=None
-    commit=None
-    logfile=None
+        _update['install_launched']=True  # Start/hotkeys remain gated through authorization.
+        _update['handoff_pending']=True
+        cancel=threading.Event()
+        _update['handoff_cancel']=cancel
+    ev.put(('update_handoff_started',))
     try:
-        txn=uuid.uuid4().hex
-        health=os.path.join(data_dir(),'update_health_'+txn+'.ok')
-        ready=health+'.ready'
-        commit=health+'.commit'
-        logfile=os.path.join(data_dir(),'update_handoff_'+txn+'.log')
-        status_file=os.path.join(data_dir(),'update_status.json')
-        # Stable copy survives PyInstaller's extraction-directory cleanup.
-        helper=os.path.join(tempfile.gettempdir(),'thebums_updater_'+txn+'.ps1')
-        shutil.copy2(bundled_helper,helper)
-        log('Update: starting local installer; waiting for readiness acknowledgement')
-        process=start_windows_helper(['-File',helper,'-CurrentExe',sys.executable,
-            '-StagedExe',staged,'-HealthFile',health,'-StatusFile',status_file,
-            '-ReleaseTag',info['tag'],'-Digest',info['digest'],
-            '-ParentPid',str(os.getpid()),'-ReadyFile',ready,'-CommitFile',commit],
-            logfile,cwd=app_dir())
-        wait_until_ready(process,ready)
-        with _update_install_guard:
-            if not can_install_update():
-                raise RuntimeError('Macro is no longer safely idle or explicitly stopped')
-            authorize_install(process,commit)
-        log('Update: installer acknowledged; closing for replacement and restart')
-        ev.put(('update_ready',))
+        threading.Thread(target=_handoff_worker,args=(dict(info),staged,cancel),
+                         daemon=True,name='UpdateHandoff').start()
         return True
     except Exception as exc:
-        stopped=cancel_uncommitted(process,commit) if commit else process is None
-        _update['install_launched']=False
-        _update['prompted']=False
-        if not stopped:
-            # Cannot safely start another helper or remove its reservation.
-            _update['handoff_uncertain']=True
-        else:
-            for path in (ready,commit,helper):
-                if path:
-                    try:os.remove(path)
-                    except OSError:pass
-        error=f'Could not launch updater: {type(exc).__name__}: {exc}'
-        if logfile:
-            try:
-                with open(logfile,'a',encoding='utf-8') as f:
-                    f.write('\n'+error+'\n')
-            except OSError:pass
-        log(f'{error}. Log: {logfile}')
-        ev.put(('update_handoff_failed',str(exc),logfile or '',not stopped))
+        with _update_install_guard:
+            _update['install_launched']=False
+            _update['handoff_pending']=False
+            _update['handoff_cancel']=None
+            _update['prompted']=True
+        ev.put(('update_handoff_failed',str(exc),'',False,False))
         return False
+
+
+def _handoff_worker(info, staged, cancel):
+    process=None
+    commit=None
+    cleanup=()
+    logfile=None
+    try:
+        logfile=os.path.join(data_dir(),'update_handoff_'+uuid.uuid4().hex+'.log')
+        diagnostic(logfile,'Preparing verified staged update; checking local files')
+        bundled_helper=os.path.join(getattr(sys,'_MEIPASS',app_dir()),'updater.ps1')
+        if not os.path.isfile(bundled_helper):
+            raise RuntimeError('Bundled installer is missing; download the official one-file EXE')
+        if staged != sys.executable+'.new' or _update.get('lockfile') != sys.executable+'.updating':
+            raise RuntimeError('Update reservation or staged path is invalid')
+        with open(_update['lockfile'],encoding='ascii') as f:
+            if f.read().strip()!=str(os.getpid()):
+                raise RuntimeError('Update reservation belongs to another process')
+        try:
+            verify_staged(staged,info['digest'],info.get('size'),cancel)
+        except (HandoffIntegrityError,FileNotFoundError):
+            # Never advertise a damaged or missing file as a verified retry.
+            try:os.remove(staged)
+            except OSError:pass
+            _update['staged']=None
+            _update['release']=None
+            release_update_lock()
+            raise
+        require_space(sys.executable)
+        original_digest=digest_file(sys.executable)
+        diagnostic(logfile,'Staged EXE SHA-256 and size verified again')
+
+        def make_attempt():
+            txn=uuid.uuid4().hex
+            health=os.path.join(data_dir(),'update_health_'+txn+'.ok')
+            ready=health+'.ready'
+            commit=health+'.commit'
+            helper=os.path.join(tempfile.gettempdir(),'thebums_updater_'+txn+'.ps1')
+            try:
+                shutil.copy2(bundled_helper,helper)
+            except OSError:
+                try:os.remove(helper)
+                except OSError:pass
+                raise
+            argv=['-File',helper,'-CurrentExe',sys.executable,'-StagedExe',staged,
+                  '-HealthFile',health,'-StatusFile',os.path.join(data_dir(),'update_status.json'),
+                  '-ReleaseTag',info['tag'],'-Digest',info['digest'],'-ParentPid',str(os.getpid()),
+                  '-ReadyFile',ready,'-CommitFile',commit]
+            return argv,ready,commit,(ready,commit,helper)
+
+        process,commit,cleanup=prepare_helper(make_attempt,logfile,cwd=app_dir(),cancel=cancel,status=log)
+        with _update_install_guard:
+            if cancel.is_set():
+                raise HandoffCancelled('Update preparation cancelled')
+            if not can_install_update():
+                raise RuntimeError('Macro is no longer safely idle or explicitly stopped')
+            # Persist evidence before authorization; a crash cannot hide a live helper.
+            write_journal(sys.executable,os.getpid(),'authorized',helper=process.pid,
+                          original=original_digest,target=info['digest'][7:].lower())
+            authorize_install(process,commit)
+        diagnostic(logfile,'Installation authorized; GUI close requested')
+        log('Update: installer acknowledged; closing for replacement and restart')
+        ev.put(('update_ready',))
+    except Exception as exc:
+        stopped=not isinstance(exc,HandoffUncertain)
+        if process is not None:
+            stopped=cancel_uncommitted(process,commit)
+        with _update_install_guard:
+            _update['install_launched']=False
+            _update['prompted']=True  # Only explicit Ready may retry after failure.
+            if not stopped:
+                _update['handoff_uncertain']=True
+        if stopped:
+            for path in cleanup:
+                try:os.remove(path)
+                except OSError:pass
+        error=f'Could not launch updater: {type(exc).__name__}: {exc}'
+        if logfile:diagnostic(logfile,error)
+        log(f'{error}. Log: {logfile}')
+        ev.put(('update_handoff_failed',str(exc),logfile or '',not stopped,
+                isinstance(exc,HandoffCancelled)))
+
+
+def updater_runtime_health():
+    """Non-invasive startup smoke: bundled core assets, OpenCV and updater availability.
+
+    No Roblox, network, screen capture or optional AI dependency required.
+    """
+    folder=os.path.join(getattr(sys,'_MEIPASS',app_dir()),IMAGE_FOLDER)
+    for name in ('retry_text.png','result_completed.png','mission_start.png',
+                 'rc_reconnect.png','acoustic_shells.png','heatwave.png'):
+        image=cv2.imdecode(np.fromfile(os.path.join(folder,name),dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
+        if image is None or image.size==0:
+            raise RuntimeError('Bundled runtime image cannot be decoded: '+name)
+    helper=os.path.join(getattr(sys,'_MEIPASS',app_dir()),'updater.ps1')
+    if not os.path.isfile(helper) or os.path.getsize(helper)==0:
+        raise RuntimeError('Bundled updater is missing')
+    return True
 
 
 def update_startup_check(root):
@@ -10327,7 +10550,7 @@ def update_startup_check(root):
     so reading only once at startup would silently miss successful installs.
     """
     status_file=os.path.join(data_dir(),'update_status.json')
-    def consume_status(remaining=12):
+    def consume_status(remaining=120):
         try:
             with open(status_file,encoding='utf-8-sig') as f:
                 status=json.load(f)
@@ -10349,9 +10572,21 @@ def update_startup_check(root):
             name=os.environ.get('THEBUMS_UPDATE_HEALTH','')
             if not re.fullmatch(r'update_health_[0-9a-f]{32}\.ok',name):
                 name='update_health.ok'
-            with open(os.path.join(data_dir(),name),'w',encoding='ascii') as f:
-                f.write('ready')
-        except OSError:pass
+            updater_runtime_health()
+            # Exclusive marker publication is atomic; a failed check never reports Ready.
+            marker=os.path.join(data_dir(),name)
+            temp=marker+'.'+str(os.getpid())+'.tmp'
+            try:
+                with open(temp,'w',encoding='ascii') as f:
+                    f.write('ready')
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(temp,marker)
+            finally:
+                try:os.remove(temp)
+                except OSError:pass
+        except Exception as exc:
+            log(f'Update startup health check failed: {type(exc).__name__}')
     root.after(3000,healthy)
 
 
@@ -10467,6 +10702,45 @@ def run_user_diagnostics(root):
     messagebox.showinfo('User Diagnostics',
                         '\n'.join(f'{a}: {b}' for a,b in checks)+
                         f'\n\nReport saved: {report_path}',parent=root)
+
+
+def export_user_diagnostics(root):
+    """One-click privacy-preserving diagnostics, stored where the user chooses."""
+    path=filedialog.asksaveasfilename(parent=root,title='Save shareable diagnostics',
+            initialfile='TheBums_Diagnostics.json',defaultextension='.json',
+            filetypes=[('Diagnostic report','*.json')])
+    if not path:return
+    try:
+        with _recent_logs_lock:
+            recent=list(_recent_logs)
+        checks={'one_file_update_supported': supports_exe_update(),
+                'handoff_pending': bool(_update.get('handoff_pending')),
+                'staged_update': bool(_update.get('staged')),
+                'handoff_uncertain': bool(_update.get('handoff_uncertain')),
+                'logical_cpu_count': os.cpu_count()}
+        try:
+            area=roblox_area() if IS_WIN else None
+            checks['roblox_window_found']=bool(area)
+            if area:checks['roblox_client_px']=[int(area['width']),int(area['height'])]
+            with mss.mss() as sct:
+                monitor=pick_monitor(sct.monitors)
+                checks['monitor_px']=[int(monitor['width']),int(monitor['height'])]
+        except Exception:pass
+        if IS_WIN:
+            # No usernames or actual paths exported.
+            checks['powershell_present']=os.path.isfile(os.path.join(
+                os.environ.get('WINDIR',r'C:\Windows'),'System32','WindowsPowerShell','v1.0','powershell.exe'))
+        try:
+            checks['runtime_assets']=bool(updater_runtime_health())
+        except Exception:
+            checks['runtime_assets']=False
+        try:
+            checks['free_disk_mb']=int(shutil.disk_usage(app_dir()).free//(1024*1024))
+        except OSError:pass
+        save_report(path,make_report(data_dir(),VERSION,recent,checks))
+        messagebox.showinfo('Diagnostics','Report saved. You can send this JSON file to support. No raw logs, screenshots or credentials are included.',parent=root)
+    except Exception as exc:
+        messagebox.showerror('Diagnostics','Could not export report: '+type(exc).__name__,parent=root)
 
 
 class App:
@@ -10805,10 +11079,6 @@ class App:
         for n, (key, caption, color) in enumerate(self.LOOT_CHIPS):
             counter(frag_row, n, key, caption, color, size=13)
         tk.Frame(self.frag_frame, bg=self.BORDER, height=1).pack(fill="x", pady=6)
-        vessel_row = tk.Frame(self.frag_frame, bg=self.CARD)
-        vessel_row.pack(fill="x")
-        counter(vessel_row, 0, "attack_vessel", "Primordial Devil", "#d97706", size=13)
-        tk.Frame(self.frag_frame, bg=self.BORDER, height=1).pack(fill="x", pady=6)
         serum_row = tk.Frame(self.frag_frame, bg=self.CARD)
         serum_row.pack(fill="x")
         for n, (key, caption, color) in enumerate(self.SERUM_CHIPS):
@@ -10853,7 +11123,7 @@ class App:
             text=str(sum(counts.get(k, 0) for k in FRAGMENT_KINDS)))
         self.loot_labels["serums"].configure(
             text=str(sum(counts.get(k, 0) for k in SERUM_KINDS)))
-        for kind in FRAGMENT_KINDS + SERUM_KINDS + ("attack_vessel",):
+        for kind in FRAGMENT_KINDS + SERUM_KINDS:
             self.loot_labels[kind].configure(text=str(counts.get(kind, 0)))
 
     def on_reset_click(self, _e=None):
@@ -10949,7 +11219,7 @@ class App:
         upd.bind("<Enter>", lambda _e: upd.configure(fg=self.TEXT))
         upd.bind("<Leave>", lambda _e: upd.configure(fg=self.SUB))
         # Show the installed release immediately beside Updates (not the newest GitHub release).
-        tk.Label(left, text="v1.4.5", font=(App.FONT, 8), fg=self.SUB,
+        tk.Label(left, text="v1.4.6", font=(App.FONT, 8), fg=self.SUB,
                  bg=self.BG).pack(side="left", padx=(7, 0))
 
         self.reset_btn = tk.Label(foot, text="Reset stats", font=(App.FONT, 9),
@@ -10995,10 +11265,10 @@ class App:
         self.step_count.configure(
             text="" if idx < 0 else f"Step {idx + 1} of {len(step_names())}")
 
-    def add_log(self, msg):
+    def add_log(self, msg, timestamp=None):
         t = self.log_text
         t.configure(state="normal")
-        t.insert("end", time.strftime("%H:%M:%S") + "   ", "ts")
+        t.insert("end", (timestamp or time.strftime("%H:%M:%S")) + "   ", "ts")
         low = msg.lower()
         if low.startswith("error"):
             tag = "err"
@@ -11024,7 +11294,7 @@ class App:
     def handle(self, e):
         kind = e[0]
         if kind == "log":
-            self.add_log(e[1])
+            self.add_log(e[1], e[2] if len(e)>2 else None)
         elif kind == "now":
             self.now_title.configure(text=e[1])
             self.now_detail.configure(text=e[2])
@@ -11067,15 +11337,24 @@ class App:
                 self.update_link.configure(text='↓ Ready')
                 self.btn_stop.update_tile(enabled=not can_install_update(), active=False)
                 self.maybe_install_update()
+        elif kind == 'update_handoff_started':
+            self.update_link.configure(text='Cancel prep')
         elif kind == 'update_handoff_failed':
-            _,reason,logfile,uncertain=e
-            self.update_link.configure(text='↓ Ready')
-            messagebox.showerror('Update installer',
-                'The updater could not start safely. The current EXE was kept.\n'
-                + reason + ('\nClose the app and check for a running updater before retrying.'
-                            if uncertain else '\nThe verified download is retained; click Ready to retry.')
-                + ('\nLog: '+logfile if logfile else ''),parent=self.root)
+            _,reason,logfile,uncertain,cancelled=e
+            _update['handoff_pending']=False
+            self.update_link.configure(text='↓ Ready' if _update.get('staged') else '↻  Updates')
+            if cancelled and not uncertain:
+                return
+            if messagebox.askyesno('Update installer',
+                'The update could not be started safely. Your current EXE was kept.\n'
+                + reason + ('\nClose the app before using a separate EXE.' if uncertain else
+                            ('\nClick Ready to retry the verified download.' if _update.get('staged') else
+                             '\nClick Updates to download again.'))
+                + ('\nLog: '+logfile if logfile else '')
+                + '\n\nOpen the official release to download the EXE manually?',parent=self.root):
+                webbrowser.open(GITHUB_URL+'/releases/latest')
         elif kind == "update_ready":
+            _update['handoff_pending']=False
             self.on_close()          # the bundled PowerShell helper replaces the EXE
         elif kind == 'reconnect_progress':
             _,i,total,label,stage,attempt=e
@@ -11232,6 +11511,10 @@ class App:
         reveal_window(self.root)
 
     def on_update_click(self, _event=None):
+        if _update.get('handoff_pending'):
+            _update['handoff_cancel'].set()
+            self.update_link.configure(text='Stopping…')
+            return
         if _update.get('downloading'):
             if messagebox.askyesno('Updates','Cancel the current download?',parent=self.root):
                 _update['cancel'].set()
@@ -11296,6 +11579,8 @@ class App:
 
     def maybe_install_update(self):
         if (getattr(self,'_closing_for_download',False) or _update.get('downloading')
+                or _update.get('install_launched') or _update.get('handoff_pending')
+                or _update.get('handoff_uncertain')
                 or not _update.get('staged') or not can_install_update()):return
         if _update.get('prompted'):return
         if settings['update_prefs'].get('install_mode')=='ask':
@@ -11409,6 +11694,11 @@ class App:
             save_stats()
 
     def on_close(self):
+        if _update.get('handoff_pending'):
+            _update['handoff_cancel'].set()
+            self.update_link.configure(text='Stopping…')
+            log('Update preparation is stopping or finishing safely. Close again when it completes.')
+            return
         if _update.get('downloading'):
             _update['cancel'].set()
             request_stop()
@@ -11418,7 +11708,7 @@ class App:
             return
         if not _update.get('install_launched') and not _update.get('handoff_uncertain'):
             staged=_update.get('staged')
-            if staged and _update.get('lockfile'):
+            if staged and owns_update_lock(_update.get('lockfile')):
                 try:os.remove(staged)
                 except OSError:pass
                 _update['staged']=None
@@ -12186,6 +12476,25 @@ class SettingsWindow(tk.Frame):
         lbl.bind("<Button-1>", sw.flip)
         self.flat_button(row, "Send test message", self.test_webhook).pack(side="right")
         self.hint(c, "By Hemo")
+        self.hint(c, "Loot icons are attached automatically when an inline emoji is unavailable. "
+                     "Female Raid has built-in emoji IDs; optional entries override the defaults.")
+        emoji_options = tk.Frame(c, bg=App.CARD)
+        self.flat_button(c, "Loot emoji IDs (optional)",
+                         lambda: (emoji_options.pack_forget() if emoji_options.winfo_manager()
+                                  else emoji_options.pack(fill="x", pady=(6, 0)), self.on_size())).pack(anchor="w", pady=(4, 0))
+        saved_ids = wh.get("loot_emoji_ids", {})
+        if not isinstance(saved_ids, dict):
+            saved_ids = {}
+        self.v_loot_emoji_ids = {}
+        for key, label in (("vessel", "Scarlet Blossom"), ("crystal_necklace", "Crystal Necklace"),
+                           ("female_scars", "Female Scars"), ("female_shard", "Female Shard"),
+                           ("attack_vessel", "Primordial Devil")):
+            var = tk.StringVar(value=str(saved_ids.get(key, "")))
+            self.v_loot_emoji_ids[key] = var
+            tk.Label(emoji_options, text=label, bg=App.CARD, fg=App.SUB,
+                     font=(App.FONT, 9), anchor="w").pack(fill="x", pady=(4, 1))
+            self.entry(emoji_options, var)
+            var.trace_add("write", lambda *_: self.save_soon())
 
         c = self.card(page, "BOT", "Your bot posts the messages and listens for commands in one channel.")
         self.bot_outer = c.master
@@ -13501,6 +13810,8 @@ class SettingsWindow(tk.Frame):
                          'Check screen capture and required image assets without game input.')
         self.flat_button(diag, 'Run Diagnostics',
                          lambda: run_user_diagnostics(self)).pack(anchor='w', pady=6)
+        self.flat_button(diag, 'Export Diagnostics',
+                         lambda: export_user_diagnostics(self)).pack(anchor='w', pady=6)
 
     def build_themes(self, page):
         up=self.card(page,'UPDATE MANAGER',
@@ -13520,6 +13831,7 @@ class SettingsWindow(tk.Frame):
                            selectcolor=App.LOGBG,activebackground=App.CARD,
                            activeforeground=App.TEXT).pack(anchor='w')
         self.flat_button(up,'Update History',self.show_update_history).pack(anchor='w',pady=8)
+        self.flat_button(up,'Export Diagnostics',lambda: export_user_diagnostics(self)).pack(anchor='w',pady=6)
         c = self.card(page, "THEME", "Pick a look - the whole app updates instantly.")
         grid = tk.Frame(c, bg=App.CARD)
         grid.pack(fill="x")
@@ -13611,6 +13923,9 @@ class SettingsWindow(tk.Frame):
         wh["use_bot"] = bool(self.v_bot.get())
         wh["bot_token"] = self.v_token.get().strip()
         wh["channel_id"] = self.v_channel.get().strip()
+        if hasattr(self, "v_loot_emoji_ids"):
+            wh["loot_emoji_ids"] = {k: var.get().strip() for k, var in self.v_loot_emoji_ids.items()
+                                    if var.get().strip()}
         fam = self.v_family.get()
         old_fam = settings["family"]
         settings["family"] = fam if family_valid(fam) else DEFAULT_FAMILY
@@ -15944,6 +16259,8 @@ ASSET_LIST = (
     ("Loot: Offence fragment", LOOT_FILES["offence"]),
     ("Loot: Support fragment", LOOT_FILES["support"]),
     ("Loot: Vessel (Female Raid)", LOOT_FILES["vessel"]),
+    ("Loot: Scarlet Blossom (alt)", EXTRA_LOOT_FILES["vessel"][0]),
+    *(("Loot: " + FEMALE_LOOT_NAMES[k], LOOT_FILES[k]) for k in FEMALE_LOOT_KINDS),
     ("Loot: Primordial Devil (Attack Titan Raids)", LOOT_FILES["attack_vessel"]),
     ("Loot: Attack Serum", LOOT_FILES["attack_serum"]),
     ("Loot: Armor serum", LOOT_FILES["armor_serum"]),
@@ -16056,6 +16373,7 @@ def asset_test_entries():
         rules[f] = (RESULT_THRESHOLD, gold_mask, None)
     for f in LOOT_FILES.values():
         rules[f] = (LOOT_THRESHOLD, None, "loot")
+    rules[EXTRA_LOOT_FILES["vessel"][0]] = (LOOT_THRESHOLD, None, "loot")
     entries = []
     for _label, filename in ASSET_LIST:
         thr, mask, kind = rules.get(filename, (0.8, None, None))
@@ -16613,6 +16931,12 @@ def report_crash():
             pass
 
 if __name__ == "__main__":
+    if len(sys.argv)==2 and sys.argv[1]=="--runtime-self-test":
+        try:
+            updater_runtime_health()
+        except Exception:
+            raise SystemExit(1)
+        raise SystemExit(0)
     try:
         main()
     except SystemExit:

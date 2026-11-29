@@ -51,14 +51,8 @@ def _retryable(exc):
                             http.client.RemoteDisconnected, DownloadNetworkError))
 
 
-def download_verified(info, destination, *, repo, cancel, progress=lambda *a: None,
-                      status=lambda *a: None, timeout=15, backoff=BACKOFF,
-                      opener=None, clock=time.monotonic, max_duration=600):
-    """Resume within this download only. Stage atomically after complete verification.
-
-    Progress callback: downloaded bytes, total bytes, bytes/sec, ETA seconds.
-    Status callback: human-readable retry message. No credentials or signed URLs logged.
-    """
+def validate_release(info, repo):
+    """Apply identical provenance/size/digest rules to downloads and retained files."""
     url = info['url']; _trusted(url)
     if not url.startswith('https://github.com/'+repo+'/releases/download/'):
         raise DownloadIntegrityError('Unexpected release asset path')
@@ -68,6 +62,18 @@ def download_verified(info, destination, *, repo, cancel, progress=lambda *a: No
     total = info.get('size')
     if not isinstance(total, int) or isinstance(total, bool) or not 1_000_000 <= total <= MAX_SIZE:
         raise DownloadIntegrityError('Unexpected release file size')
+    return url,digest,total
+
+
+def download_verified(info, destination, *, repo, cancel, progress=lambda *a: None,
+                      status=lambda *a: None, timeout=15, backoff=BACKOFF,
+                      opener=None, clock=time.monotonic, max_duration=600):
+    """Resume within this download only. Stage atomically after complete verification.
+
+    Progress callback: downloaded bytes, total bytes, bytes/sec, ETA seconds.
+    Status callback: human-readable retry message. No credentials or signed URLs logged.
+    """
+    url,digest,total = validate_release(info, repo)
     if opener is None:
         opener = urllib.request.build_opener(_TrustedRedirect()).open
     part = destination+'.part'

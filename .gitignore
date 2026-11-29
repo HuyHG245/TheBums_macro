@@ -143,3 +143,14 @@ models/*.json
 .shadowbuildenv/
 shadow-build/
 shadow-dist/
+
+# Local updater transaction and export artifacts (never publish).
+*.updating
+*.update-gate
+*.update-journal.json
+*.update-journal.json.*.tmp
+*.exe.new
+*.exe.new.part
+*.exe.rollback
+*.exe.*.restore
+TheBums_Diagnostics*.json
