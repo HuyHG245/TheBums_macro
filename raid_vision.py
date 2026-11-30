@@ -183,6 +183,7 @@ class ColossalHUD:
                           for k in ('form2', 'form3', 'heat_ready', 'seismic_local')}
         self.geometry = None
         self.scaled = {}
+        self.coarse_scaled = {}  # fixed instance templates, same interpolation as find()
         self.heat_threshold = float(heat_threshold)
 
     def template(self, key, scale):
@@ -192,6 +193,14 @@ class ColossalHUD:
             self.scaled[cache_key] = (None if tpl is None else cv2.resize(
                 tpl, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR))
         return self.scaled[cache_key]
+
+    def coarse_template(self, key, scale):
+        cache_key = (key, scale)
+        if cache_key not in self.coarse_scaled:
+            tpl = self.template(key, scale)
+            self.coarse_scaled[cache_key] = (None if tpl is None else cv2.resize(
+                tpl, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA))
+        return self.coarse_scaled[cache_key]
 
     def patch(self, frame, key, x, y, scale):
         tpl = self.template(key, scale)
@@ -245,7 +254,7 @@ class ColossalHUD:
                 tpl=self.template(key,scale)
                 if tpl is None:
                     continue
-                coarse=cv2.resize(tpl,None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA)
+                coarse=self.coarse_template(key,scale)
                 th,tw=coarse.shape[:2]
                 if th>small.shape[0] or tw>small.shape[1]:
                     continue

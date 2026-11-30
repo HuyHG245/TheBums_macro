@@ -33,7 +33,7 @@ def fit(records,excluded=None):
     p=glyph(g,m,l,r)
     if p is not None and ((c==',' and p[-2]<.34) or (c!=',' and p[-2]>.23)):bank[c].append(p)
  return {c:np.asarray(v) for c,v in bank.items()}
-def decode(image,bank,t=.52):
+def decode(image,bank,t=.52,*,distance=None):
  prep=preprocess(image,t)
  if prep is None:return None
  g,m=prep;h,w=m.shape;xx=np.flatnonzero(m.any(0));l,r=int(xx[0]),int(xx[-1])+1
@@ -47,8 +47,10 @@ def decode(image,bank,t=.52):
    for c,q in bank.items():
     if c==',' and (p[-2]>.34 or p[-1]<.55):continue
     if c!=',' and (p[-2]<.25 or p[-2]>.75 or p[-3]>np.log(1.3)):continue
-    a,b=p[216:432],q[:,216:432];dice=1-(2*np.minimum(a,b).sum(1)+1e-5)/(a.sum()+b.sum(1)+1e-5)
-    d=float(np.min(.58*np.mean(abs(p[:216]-q[:,:216]),axis=1)+.28*dice+np.sum(abs(p[-3:]-q[:,-3:])*[.09,.20,.15],axis=1)))
+    if distance is None:
+     a,b=p[216:432],q[:,216:432];dice=1-(2*np.minimum(a,b).sum(1)+1e-5)/(a.sum()+b.sum(1)+1e-5)
+     d=float(np.min(.58*np.mean(abs(p[:216]-q[:,:216]),axis=1)+.28*dice+np.sum(abs(p[-3:]-q[:,-3:])*[.09,.20,.15],axis=1)))
+    else:d=distance(p,c)
     if d>.29:continue
     cut=0 if e==r or not m[:,e].any() else .022+.013*min(m[:,e-1].sum(),m[:,e].sum())
     out.append((e,c,d+cut+.025,d))
@@ -77,28 +79,32 @@ def decode(image,bank,t=.52):
  ranked=sorted(results.values());cost,s,mx=ranked[0];margin=ranked[1][0]-cost if len(ranked)>1 else 1.
  return {'text':s,'value':int(s.replace(',','')),'cost':cost/len(s),'margin':margin,'max_glyph':mx}
 
-def review(image,bank):
+def review(image,bank,*,distance=None):
  """Conservative candidate only, not an authorization to add to the ledger."""
- results=[decode(image,bank,t) for t in (.46,.52,.60)]
+ results=[decode(image,bank,t,distance=distance) for t in (.46,.52,.60)]
  passing=[x for x in results if x and x['cost']<=.19 and x['margin']>=.025 and x['max_glyph']<=.23]
  counts=collections.Counter(x['value'] for x in passing)
  if not counts:return None,results
  value,n=counts.most_common(1)[0]
- # Disagreement even among weak but nonempty hypotheses is reason to withhold.
- if n<2 or any(x and x['value']!=value for x in results):return None,results
+ # Require at least two strong passes. A conflicting hypothesis only blocks the
+ # result when it is itself reasonably strong; a weak alternate from another
+ # preprocessing threshold should not hide an otherwise stable reading.
+ if n<2:return None,results
+ conflicts=[x for x in results if x and x['value']!=value and x['cost']<=.14 and x['margin']>=.02 and x['max_glyph']<=.23]
+ if conflicts:return None,results
  return value,results
 
 def load_bank(path):
  with np.load(path,allow_pickle=False) as data:
   return {(',' if c=='comma' else c):data[c] for c in data.files}
 
-def raid_review(image,bank,label):
+def raid_review(image,bank,label,*,distance=None):
  """Explicit *observed* raid profile, not a universal currency range.
  Unseen digit lengths and ambiguity are deferred for review, not set to zero.
  Still not safe for automatic ledger writes: complete-prefix occlusion can look valid.
  """
  if label not in ('gold','gem'):return None,[]
- value,results=review(image,bank)
+ value,results=review(image,bank,distance=distance)
  return profile_guard(image,label,value),results
 
 def profile_guard(image,label,value):

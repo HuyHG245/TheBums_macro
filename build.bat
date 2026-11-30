@@ -89,6 +89,8 @@ echo Building - this takes a few minutes...
     --icon "image\thebums.ico" ^
     --version-file "version_info.txt" ^
     --add-data "image;image" ^
+    --add-data "grid114\v114;grid114/v114" ^
+    --add-data "grid114\results\currency_v7;grid114/results/currency_v7" ^
     --add-data "build_revision.txt;." ^
     --add-data "guides;guides" ^
     --add-data "updater.ps1;." ^

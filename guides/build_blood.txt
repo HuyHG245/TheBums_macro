@@ -28,3 +28,8 @@
 - Any memories that helps with Dmg
 ### Avoid
 - Flashsteps
+
+## Default macro opening
+Ability 2 (unless skipped) -> Dash -> Skill 5 Shift. No Strafe Left.
+Move While Shifted: Left (A), Right (D), Straight (W), Stand (no key).
+Existing custom command overrides retain their own opening; reset them to use the new default.

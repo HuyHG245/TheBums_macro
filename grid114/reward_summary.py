@@ -1,7 +1,8 @@
 from threading import Event
 
 LABELS = {'gold': 'Gold', 'gem': 'Gem', 'epic_perk': 'Epic Perk',
-          'legendary_perk': 'Legendary Perk', 'mythic_perk': 'Mythic Perk'}
+          'legendary_perk': 'Legendary Perk', 'mythic_perk': 'Mythic Perk',
+          'female_serum': 'Female Serum'}
 
 
 class SummaryRequest:
@@ -34,10 +35,11 @@ class RewardBook:
         return self.missions.get(mission, {}).copy(), totals
 
 
-def reward_field(snapshot):
+def reward_field(snapshot, family=None):
     current, totals = snapshot or ({}, {})
     lines = ['Reward          This run      Session']
     for key, name in LABELS.items():
+        if key=='female_serum' and family not in (None,'Female Raid'):continue
         amount = f"+{current[key]:,}" if key in current else '?'
         total = f"{totals[key]:,}" if key in totals else '?'
         lines.append(f"{name:<15} {amount:>8} {total:>12}")

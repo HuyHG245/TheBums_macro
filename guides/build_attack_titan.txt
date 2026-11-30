@@ -99,3 +99,7 @@ under its own macro name. Settings for other macros are preserved.
 macros' timing values or hidden chest coordinates. The settings are loaded on the next launch.
 For a custom macro, the Edit button opens the custom script editor because script commands
 and their delays are the saved configuration for that macro.
+
+## Free chest setting
+Open Free Chest in Edit configs is ON by default. Disable it to skip the left chest.
+The Emperor's Trove setting is independent; Finish/Retry still runs when both are OFF.

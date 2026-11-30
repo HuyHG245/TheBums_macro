@@ -46,8 +46,8 @@ Skill 5: **Titan Shifting**
 - Elementalist/Tactician 
 
 ## Chests and cutscenes
-The macro finds the left OPEN button automatically. Finish is enabled in the routine only
-after the left OPEN button clears and the chest selection screen is visible again.
+Open Free Chest in Edit configs is ON by default. The macro finds the left OPEN button automatically.
+Disable this option to skip the left chest. Finish is verified after the selected chest actions.
 Enable Open Emperor’s Trove under Edit configs to try the right OPEN once with an Emperor Key.
 A missing or unresponsive optional chest is reported in Activity. While Skip is visible,
 the Heatwave tracker discards pending icon transitions and waits for the combat HUD.

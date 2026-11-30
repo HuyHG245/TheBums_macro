@@ -4,9 +4,31 @@
 
 The Bums Macro is an independent keyboard/mouse automation application for Roblox: Attack on Titan Revolution. It is not affiliated with Roblox or the game. Use it in accordance with applicable game rules.
 
-> **Status:** v1.4.7 production-clean candidate. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
+> **Status:** v1.5.0 development candidate, not a verified production release. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
 
-## Quick start — TheBumsMacro_v1.4.7 source
+## v1.5.0 — known limitations
+
+- **Auto Modifier is not working reliably in Windows/Roblox.** Leave Auto Equip Modifiers disabled if it interferes with recovery; manually select modifiers when needed. Verification continues to block START when enabled and unresolved.
+- Image Reconnect retries unconfirmed steps; the 0.5-second pointer-settle delay and 30-second Leave fallback still require live verification.
+- Reward Analytics (Gold, Gem, Perks and Female Serum) is optional and beta. Unknown quantities remain `?`; the latest Gold fallback was checked against Mission #84, not an independent benchmark.
+- Open Free Chest defaults to enabled per built-in Raid; Blood Awakening defaults to Dash then Skill 5 Shift; Straight holds W. Details uses bundled loot artwork, not the requested replacement Discord CDN icons.
+- Source-only publication: the latest candidate passed 119 focused offline regression tests as previously recorded. No validated Windows EXE, updater end-to-end test, or new AI model is included. Private desktop fixtures and local test artifacts remain outside the public repository.
+
+## Unified Settings & Modifier Refinement — DEVELOPMENT TEST ONLY
+
+The seven configuration editors (Reconnect, Failsafe, Edit Configs, built-in commands, Custom Macro, Guide and Asset Override) now open as embedded pages of the existing Settings window. Back returns to the previous page; unsaved script edits are protected. File dialogs, coordinate picker/recording overlays and compact runtime stats remain separate by design. Modifiers use a compact per-mode profile selector, avoid waiting repeatedly for absent rows and verify visible rows together on two independent captures. The existing click/scroll/disconnect guards and recognition thresholds are retained. Test buttons temporarily minimize the main window and show the outcome after a non-START test. Production must remove the test buttons and runner after validation. Windows playtest remains required; no measured live speedup is claimed.
+
+## Modifier video calibration — DEVELOPMENT TEST ONLY
+
+The supplied Mission/Attack/Female menu recording revealed a scrollable list. This candidate bundles tight UI-only label and checkbox templates and uses a bounded, verified scroll routine shared by Reconnect and two isolated test buttons. See `guides/modifiers.txt`. Legacy 1920x1080, maximized English Roblox only; unsupported geometry/focus/unknown state blocks START. Time Trial ON, live Windows input and other screen sizes remain unverified. Profiles default OFF. Remove development test buttons before release.
+
+## Quick start — TheBumsMacro_v1.5.0 source
+
+**v1.5.0 candidate:** Optional user-facing OpenCV Reward Analytics estimates, using existing glyph/panel/icon assets. No PyTorch requirement for this path; no new capture, scan acceleration or synchronous reward processing. Gem is enabled for the user-confirmed blue crystal; estimates are explicitly not confirmed totals and may be missing or incorrect. See guides/reward_analytics.txt. Independent label/quantity benchmark and Windows test remain pending.
+
+**v1.4.9 candidate:** Optional pre-START modifier profiles (Mission/Attack/Female), image and coordinate Reconnect integration. No blind toggles: requires locally calibrated images, off by default. See guides/modifiers.txt. No real menu calibration or Windows playtest is claimed.
+
+**v1.4.8 candidate:** Read-only Compatibility Check in Roblox settings and exported diagnostics, offscreen monitor selection fallback, reject untranslatable Windows client rectangles, and reject stale adaptive coordinate mapping. Legacy remains default. Secondary-monitor input, DPI and HUD still require Windows validation.
 
 **v1.4.7:** Performance profiling and conservative review are complete. No measured runtime acceleration is claimed. Developer profiling, shadow pilot, forced Failsafe hotkey and manual debug image dumps are excluded from the distribution; archived P2 source preserves research. User Diagnostics remains under Detection only. Performance Mode, validated Hybrid AI path, Grid reward analytics, gameplay, thresholds and scheduler are retained. Existing user settings, assets and statistics are not deleted.
 
@@ -27,7 +49,7 @@ The Bums Macro is an independent keyboard/mouse automation application for Roblo
 3. Double-click **`run.bat`** to open the Beta application.
 4. Optionally double-click **`build.bat`** to build `TheBumsMacro.exe` on Windows.
 
-For the existing Grid v11.5 analytics path, run `run-grid-v11.4.bat` instead of `run.bat` (the legacy launcher name is retained for compatibility). Developer playtest instructions remain in the archived P2 source.
+Reward Analytics (Beta) is available under Detection, off by default. The previous Grid research launcher and data remain in the archived v1.4.7 source and research projects, not active in this release candidate.
 
 If the app does not open, run ` .venv\Scripts\python.exe main.py ` in a terminal from this folder to see any error messages.
 
@@ -239,14 +261,17 @@ Image Reconnect now types each alphanumeric character with explicit key-down/up
 and a short delay to reduce missed characters on Roblox. Entry still requires
 Roblox to have focus in Standard Mode.
 
-### Grid v11.4 — Windows playtest
+### Reward Analytics — current candidate and historical research
 
-Extract the branch ZIP first. Double-click **run-grid-v11.4.bat** in the extracted folder, finish setup if prompted, then start your usual raid macro. Use 64-bit Python 3.11 or 3.12. First launch installs CPU PyTorch and checks that both quantity models can load.
+The previous PyTorch Grid review launcher is archived in v1.4.7. This candidate uses the optional OpenCV-only user-facing estimates, not the research environment variable or review log collection.
 
-The local observer consumes existing watchdog screenshots and logs Gold/Gem candidates. After a reward screen, let the run continue into the next mission and stop the macro before closing its window. Open **logs/grid114/** and share the newest JSONL for review. Each file records observations, finalized events, and sampled/dropped frame counts. A run with no detected rewards still creates a log. Confirmed rewards are credited once per mission and currency to a playtest session total shown in Activity and recorded in the JSONL. Only events with ledger_allowed=true contribute. Totals start fresh on each Grid launch. Use **run.bat** for the regular mode.
-
-Mission and raid webhooks include REWARDS before the screenshot. This run shows confirmed Gold, Gem and perk quantities. Session totals start on Start. A question mark means the amount is unconfirmed. Launch with run-grid-v11.4.bat to enable recognition.
 
 ## Auto Update reliability (v1.4.1)
 
 The official one-file Windows EXE supports bounded download retries, in-session HTTP Range resume, progress, cancellation, verified staging and safe-idle-gated installation. The installer rechecks the SHA-256 digest and uses a transaction-specific startup marker. Source and onedir builds use manual downloads. A stale update reservation requires confirmation that all macro and installer processes have exited before manual cleanup. Windows end-to-end playtest is required.
+
+### v1.5.0 candidate — foreground / popup protection
+- Standard Windows macro input checks the verified Roblox HWND and process ID before key-down, cursor movement and click. No new screenshot, worker, threshold, scheduler or input cadence change in the normal focused path.
+- When a running macro loses foreground, Windows SetForegroundWindow is attempted at most twice per episode (two episodes per 30 seconds). A recovered keyboard action can continue; stale absolute coordinates are refused. Clicks require the actual cursor hit target to belong to Roblox. Persistent/unsafe input stops the run and sends the existing error webhook if enabled. No foreign popup is dismissed. Pause and Stop are respected; key-up cleanup remains unchanged. Rebind is allowed only during existing reconnect.
+- The input check reduces risk of commands being sent outside Roblox; it is not a guarantee against visual occlusion, focus races, or a game-side failure. Standard Windows input is not isolated window capture. If a popup obscures a needed game region, recognition may still fail. Use Windows Do Not Disturb and close notification-generating apps for overnight runs.
+- Offline tests use simulated window/focus APIs and HUD replay. Real Windows focus restoration and popup playback remain unverified. No change to Reward Analytics: the supplied multipart archive is incomplete (.004 only); Gold/Gem/EXP work remains pending.

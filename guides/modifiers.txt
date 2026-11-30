@@ -1,0 +1,15 @@
+AUTO EQUIP MODIFIERS — VIDEO-CALIBRATED DEVELOPMENT TEST
+
+Settings > Recovery > Reconnect > Configure > Auto Equip Modifiers. Profiles are off by default. Select only the managed modifiers to be ON; unselected managed modifiers are set OFF. Nightmare, Fatigue, Evolution, Glass Cannon and other unmanaged modifiers are not changed. Oddball is managed only for Mission, as in the prior profile design. Time Trial ON was not observed in the supplied video; do not treat it as validated.
+
+Development test supports English UI, maximized Roblox, 1920x1080 monitor, Standard/Legacy capture, default scale. Set the same settings used in the supplied video. Bundled crops are derived from the video; no manual crop setup is required. Other geometry fails closed. There is no automatic adaptation to other screens in this test build.
+
+1. Stop the macro and manually Create Room for the corresponding destination. Leave it on LEAVE / MODIFIERS / START.
+2. Select the desired checkboxes in the profile. The enable checkbox may remain OFF for isolated testing.
+3. Click Test Modifiers Only, confirm, switch back to Roblox within 5 seconds, and do not interact with the mouse. It opens the menu, scrolls to rows, verifies before and after any toggle, rechecks all managed rows, and returns to the lobby. It does not click START.
+4. Repeat with Test Modifiers & Start only if the first test works. It clicks START after successful restoration and fresh lobby verification; it does NOT launch combat automation. Use the configured Stop hotkey (F7 by default) to stop the test. Focus/geometry changes or an unverified row stop the test; do not assume a partially changed profile is complete.
+5. Check Dashboard log for `Modifier test:` messages. If a test fails, send the log and a recording. No additional diagnostic features need enabling.
+
+Both tests call the same ScrollRestore routine used before START in Image and Coordinate Reconnect. Mouse-wheel behavior, live hover transitions, and real Windows focus/geometry remain unverified. The buttons are development-only and must be removed before production. Existing gameplay and reward recognition remain unchanged.
+
+Unified Settings test: Recovery > Reconnect > Configure opens an embedded page. Select the appropriate profile tab (Mission / Attack Raid / Female Raid). For isolated tests, the profile enable switch need not be ON. Select desired managed checkboxes and click Test Modifiers Only. Confirm the prompt, switch to Roblox during the five-second countdown. The app minimizes itself to avoid covering the room. Each verified modifier is logged ON/OFF. On success/failure without START, the app returns and displays the outcome. Test Modifiers & Start starts the room only, not combat. The runtime Reconnect hook is unchanged; START remains blocked on unknown/mismatched states. Development-only buttons are temporary. Windows test required.

@@ -84,3 +84,7 @@ Select this macro under **Settings > Macros > Abilities**, then click **Edit con
 The editor opens this mode's own cutscene/chest/Shift/Colossal settings and only its
 applicable shared inputs. Your changes are stored separately in `config.json` and
 restored when you reopen the app. Other macros' settings are not overwritten.
+
+## Free chest setting
+Open Free Chest in Edit configs is ON by default. Disable it to skip the left chest.
+The Emperor's Trove setting is independent; Finish/Retry still runs when both are OFF.

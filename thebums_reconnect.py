@@ -448,6 +448,9 @@ def find_roblox_game_play(frame):
     return None
 
 
+RECONNECT_STALL_SECONDS = 30.0
+
+
 class RobloxLeaveNavigator:
     """Leave -> Roblox Home game card -> game Play -> Slot A verification.
 
@@ -522,7 +525,15 @@ class RobloxLeaveNavigator:
 
     def _click_verified(self, state, title, next_state, timeout):
         self.progress(0,10,title,'Detecting',1)
-        hit=self._wait(state,timeout)
+        if state == 'stalled_leave':
+            # The 30-second observation has already been established. Do not
+            # wait for a new modal here: disappearance invalidates that evidence.
+            self.check()
+            hit = self._find(self.capture(), state)
+            if hit:
+                time.sleep(.3)
+        else:
+            hit=self._wait(state,timeout)
         if not hit:
             raise ReconnectError(f'{title}: {state} not found; no blind click')
         self.check()
@@ -619,12 +630,13 @@ class RobloxLeaveNavigator:
             return True
         raise ReconnectError('Roblox Home / AOT:R game page / Slot A not verified')
 
-    def wait_after_reconnect(self, timeout=85., stuck_for=12.):
+    def wait_after_reconnect(self, timeout=85., stuck_for=RECONNECT_STALL_SECONDS):
         """Wait for genuine progress; leave only a persistently verified modal.
 
         Unknown/loading frames never authorize Leave. A Home, game detail
         or Slot A observation takes precedence over the watchdog. A modal
-        which disappears resets the continuous observation interval.
+        which disappears resets the continuous observation interval. The default
+        is 30 seconds of continuous verified title/Leave evidence after Reconnect.
         """
         end=time.monotonic()+timeout
         since=last_at=None
@@ -647,7 +659,7 @@ class RobloxLeaveNavigator:
                         abs(hit.x-last.x)>20 or abs(hit.y-last.y)>20):
                     since=now
                 if now-since>=stuck_for:
-                    self.progress(0,10,'Reconnect stalled: verified Leave fallback','Retrying',1)
+                    self.progress(0,10,f'Reconnect stalled for {stuck_for:g}s: verified Leave fallback','Retrying',1)
                     return self.run(first_frame=frame,reconnect_stalled=True)
                 last,last_at=hit,now
             else:
@@ -794,7 +806,7 @@ class ImageReconnectFlow:
     mission_ready: checks the existing skill/HUD marker to confirm gameplay
     """
     def __init__(self, matcher, capture, click, check, disconnect, progress,
-                 enter_code, mission_ready, server_mode='public', ps_code='', destination='mission'):
+                 enter_code, mission_ready, server_mode='public', ps_code='', destination='mission', before_start=None):
         self.matcher=matcher;self.capture=capture;self.click=click
         self.check=check;self.disconnect=disconnect;self.progress=progress
         self.enter_code=enter_code;self.mission_ready=mission_ready
@@ -802,6 +814,7 @@ class ImageReconnectFlow:
         if destination not in ('mission','attack','female'):
             raise ValueError('Unsupported reconnect destination')
         self.destination=destination
+        self.before_start=before_start
         if self.mode not in ('public','ps_code','gamepass'):
             raise ValueError('Unsupported server mode')
         if self.mode=='ps_code' and (not ps_code or any(ord(c)<32 for c in ps_code) or len(ps_code)>128):
@@ -831,15 +844,43 @@ class ImageReconnectFlow:
             self._sleep(.3)
         return None
 
+    def _late_transition(self, target, next_marker):
+        """Accept a delayed transition only on two fresh, consistent frames.
+
+        The old control must be absent. This is used only after attempting a
+        verified action; callers exclude PS Code entry, which has its own gate.
+        """
+        previous=None
+        for i in range(2):
+            self.check()
+            frame=self.capture()
+            if self.disconnect(frame):raise NewDisconnect('Reconnect appeared during late transition')
+            old=(self.matcher.slot_a_select(frame) if target=='slot_select'
+                 else self.matcher.find(frame,target))
+            current=self.matcher.find(frame,next_marker)
+            if old or not current:return False
+            if previous and (abs(current.x-previous.x)>=16 or abs(current.y-previous.y)>=16):return False
+            previous=current
+            if i==0:self._sleep(.3)
+        return True
+
     def _step(self,index,total,name,target,next_marker,timeout=50):
         """Retry one action only when the same target remains visible.
         A button being clicked is not success. Next-screen marker is success.
         """
+        attempted=False
         for attempt in range(1,4):
             self.progress(index,total,name,'Detecting',attempt)
+            if attempted and name!='Enter PS Code' and self._late_transition(target,next_marker):
+                self.progress(index,total,name,'Confirmed',attempt)
+                return True
             hit=self._wait_for(target,timeout=timeout)
             if hit is None:
-                raise ReconnectError(f'{name}: {target} not detected')
+                if attempted and name!='Enter PS Code' and self._late_transition(target,next_marker):
+                    self.progress(index,total,name,'Confirmed',attempt)
+                    return True
+                self.progress(index,total,name,'Retrying',attempt)
+                continue
             # Verify *fresh* screenshot immediately before interacting.
             fresh=self.capture()
             if self.disconnect(fresh):raise NewDisconnect('Reconnect returned')
@@ -848,7 +889,14 @@ class ImageReconnectFlow:
             if not still or abs(still.x-hit.x)>16 or abs(still.y-hit.y)>16:
                 continue
             self.progress(index,total,name,'Clicking',attempt)
-            self.check();self.click(still)
+            self.check()
+            attempted=True
+            try:self.click(still)
+            except NewDisconnect:raise
+            except ReconnectError:
+                self.progress(index,total,name,'Retrying',attempt)
+                self._sleep(.5)
+                continue
             if name=='Enter PS Code':
                 self.check();self.enter_code(self.ps_code)
             self.progress(index,total,name,'Verifying',attempt)
@@ -935,21 +983,48 @@ class ImageReconnectFlow:
         self.progress(total,total,'Start '+kind,'Detecting',1)
         button=self._wait_for(start_marker,timeout=35)
         if not button:raise ReconnectError(kind+' START is not visible in the room popup')
-        if raid:
+        if self.before_start is not None:
+            if self.before_start() is not True:
+                raise ReconnectError('Modifier restoration not confirmed; START blocked')
+            button=self._wait_for(start_marker,timeout=35)
+            if not button:raise ReconnectError('START missing after modifiers')
+        if raid or self.before_start is not None:
+            if self.before_start is not None:self.check()
             fresh=self.capture()
             if self.disconnect(fresh):raise NewDisconnect('Reconnect returned before START')
             still=self.matcher.find(fresh,start_marker)
             if not still or abs(still.x-button.x)>16 or abs(still.y-button.y)>16:
                 raise ReconnectError('Raid START moved before clicking')
             button=still
-        self.check();self.click(button)
-        self.progress(total,total,'Waiting for '+kind+' HUD','Verifying',1)
-        expiry=time.monotonic()+100
-        while time.monotonic()<expiry:
-            self.check();frame=self.capture()
-            if self.disconnect(frame):raise NewDisconnect('Disconnected while mission was loading')
-            if self.mission_ready(frame):
-                self.progress(total,total,kind+' Confirmed','Confirmed',1)
-                return True
-            self._sleep(.4)
+        if self.before_start is None:self.check()
+        for attempt in range(1,4):
+            self.check()
+            if attempt>1:
+                button=self._wait_for(start_marker,timeout=5)
+                if button is None:break
+                fresh=self.capture()
+                if self.disconnect(fresh):raise NewDisconnect('Disconnected before START retry')
+                still=self.matcher.find(fresh,start_marker)
+                if not still or abs(still.x-button.x)>16 or abs(still.y-button.y)>16:continue
+                button=still
+            try:self.click(button)
+            except NewDisconnect:raise
+            except ReconnectError:
+                self.progress(total,total,'Start '+kind,'Retrying',attempt)
+                self._sleep(.5);continue
+            self.progress(total,total,'Waiting for '+kind+' HUD','Verifying',attempt)
+            expiry=time.monotonic()+100
+            visible_since=None
+            while time.monotonic()<expiry:
+                self.check();frame=self.capture()
+                if self.disconnect(frame):raise NewDisconnect('Disconnected while mission was loading')
+                if self.mission_ready(frame):
+                    self.progress(total,total,kind+' Confirmed','Confirmed',attempt)
+                    return True
+                if self.matcher.find(frame,start_marker):
+                    if visible_since is None:visible_since=time.monotonic()
+                    elif time.monotonic()-visible_since>=5:break
+                else:visible_since=None
+                self._sleep(.4)
+            self.progress(total,total,'Start '+kind,'Retrying',attempt)
         raise ReconnectError(kind+' HUD not confirmed after START')

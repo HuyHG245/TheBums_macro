@@ -32,6 +32,10 @@ import cv2
 import mss
 import numpy as np
 import thebums_reconnect as image_rc
+import thebums_compatibility as compat
+from thebums_focus_guard import ForegroundGuard, FocusGuardError
+import thebums_modifiers as modifiers
+import thebums_modifier_scroll as modifier_scroll
 import thebums_extra_failsafe as extra_fs
 from thebums_skill_scheduler import BloodSkillScheduler
 from thebums_hybrid_ai import CpuOnnxBackend, HybridAdvisor
@@ -194,7 +198,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.4.7"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.5.0"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -235,6 +239,7 @@ AFTER_CLICK_DELAY = 7     # seconds of doing NOTHING right after clicking retry
 RETRY_CLICK_TIME = 0.0     # one verified click; no uncontrolled repeated presses
 RETRY_CLICK_INTERVAL = 0.1  # pause between those clicks
 RETRY_CONFIRM_DELAY = 0.4 # re-check this long after first sighting (buttons fade in)
+RECONNECT_MOVE_SETTLE_DELAY = 0.5  # pause after moving the cursor before clicking reconnect-route buttons
 
 # --- Mission result detection (the gold COMPLETED / FAILED text on the end screen) ---
 RESULT_FILES = {"completed": "result_completed.png", "failed": "result_failed.png"}
@@ -265,7 +270,9 @@ LOOT_FILES = {                       # kind -> template file (the icon only, no 
 EXTRA_LOOT_FILES = {
     "scroll": ("loot_scroll2.png",),
     # Same legacy vessel key: Scarlet Blossom must never be counted twice.
+    # Additional Mythic Vessel variants are intentionally not scanned.
     "vessel": ("loot_scarlet_blossom.png",),
+    "female_serum": ("loot_female_serum_result_alt.png",),
 }
 FEMALE_LOOT_KINDS = ("crystal_necklace", "female_scars", "female_shard")
 FEMALE_LOOT_NAMES = {"crystal_necklace": "Crystal Necklace",
@@ -418,11 +425,12 @@ MINI_POS_BADGES = {
     "Middle": ("M", "#a855f7", "#ffffff"),
     "Right":  ("R", "#14b8a6", "#ffffff"),
 }
-MOVE_SHIFTED_OPTIONS = ("Left", "Right", "Stand")   # "Move while shifted" (step 9)
+MOVE_SHIFTED_OPTIONS = ("Left", "Right", "Straight", "Stand")   # "Move while shifted" (step 9)
 DEFAULT_MOVE_SHIFTED = "Right"
 MOVE_SHIFTED_BADGES = {
     "Left":  ("L", "#3b82f6", "#ffffff"),
     "Right": ("R", "#14b8a6", "#ffffff"),
+    "Straight": ("W", "#a78bfa", "#ffffff"),
     "Stand": ("S", "#7a8398", "#ffffff"),
 }
 ATTACK_FRITZ_KEY = "Attack Titan Raid"
@@ -649,8 +657,10 @@ CONFIG_FIELDS = {
            "needs it."),
         _f("chest2", "Chest 2", "spot", None, 0, 20000, "Chests",
            "Screen coordinate of chest 2."),
+        _f("open_free_chest", "Open Free Chest", "bool", True, 0, 1, "Chests",
+           "Open the left free chest before Finish. Disable to skip it."),
         _f("open_chest2", "Open Emperor’s Trove (uses an Emperor Key)", "bool", False, 0, 1, "Chests",
-           "On: chest 2 is opened too. Off: only chest 1 is opened."),
+           "Open the right chest independently of Open Free Chest."),
         _f("chest_click_time", "Click spam time", "sec", RAID_CHEST_CLICK_TIME, 0, 30, "Chests",
            "A chest is clicked over and over this long."),
         _f("chest_click_interval", "Click spam interval", "sec", RAID_CHEST_CLICK_INTERVAL, 0.02, 5,
@@ -707,6 +717,8 @@ CONFIG_FIELDS = {
            "Left chest position. Use Pick spot in Settings > Macros."),
         _f("chest2", "Emperor's Trove", "spot", None, 0, 20000, "Chests",
            "Optional right chest position. Uses an Emperor's Key when enabled."),
+        _f("open_free_chest", "Open Free Chest", "bool", True, 0, 1, "Chests",
+           "Open the left free chest before Finish. Disable to skip it."),
         _f("open_chest2", "Open Emperor's Trove", "bool", False, 0, 1, "Chests",
            "OFF by default to save Emperor's Keys."),
         _f("chest_click_time", "Chest click time", "sec", 0.8, 0.1, 10, "Chests",
@@ -758,7 +770,7 @@ CONFIG_FIELDS = {
 # post-Shift settings, but does not expose Fritz's unrelated opening combo.
 _ATTACK_SHARED_FIELDS = {
     "auto_skip_cutscene", "skip_press_interval", "chest1", "chest2",
-    "open_chest2", "chest_click_time", "chest_click_interval", "finish_wait",
+    "open_free_chest", "open_chest2", "chest_click_time", "chest_click_interval", "finish_wait",
     "finish_click_time", "finish_click_interval", "fast_mode",
     "shift_spam_interval", "skill1_interval", "skill3_interval",
     "skill5_interval", "heatwave_threshold", "heatwave_confirm",
@@ -776,7 +788,8 @@ CONFIG_FIELDS["Female Raid"] = [f for f in (_female_chest_fields + [
 # Female Heatwave: verified cooldown -> 40s monotonic lock -> visual Ready retry.
 CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.items()}
 # fields that live in Settings > Macros instead of the Edit configs window (still saved in the same place)
-CONFIG_HIDDEN = {"Female Raid": ("chest1", "chest2", "skill3_interval"),
+CONFIG_HIDDEN = {"Blood Awakening": ("strafe_left_time", "strafe_gap"),
+                 "Female Raid": ("chest1", "chest2", "skill3_interval"),
                  "Attack Titan Raid": ("chest1", "chest2"),
                  ATTACK_BLOOD_KEY: ("chest1", "chest2")}
 CONFIG_BADGES = dict(FAMILY_BADGES, Movement=("M", "#a78bfa", "#1a1033"))   # purple M
@@ -1283,6 +1296,7 @@ settings = {
     "adaptive_resolution": False,  # opt-in Beta: crop the Roblox client and remap clicks; OFF is legacy
     "background_mode": False,   # experimental window-scoped Win32 I/O; Standard is always default
     "update_prefs": {"automatic":False,"download":True,"install_mode":"automatic"},
+    "reward_analytics": False,  # optional user-facing reward estimates; no confirmed ledger writes
     "performance_mode": "balanced",  # Eco/Balanced/Fast recognition scheduling
     "monitor": 1,           # Settings > Roblox > Monitor: 1 = first monitor, 2 = second, ...
     "window": None,         # {"x", "y", "w", "h"} of the main window (None = never moved/resized)
@@ -1374,6 +1388,8 @@ def load_settings(saved):
                                              else float(min(hi, max(lo, v))))
     rc = saved.get("reconnect")
     if isinstance(rc, dict):
+        if 'modifier_profiles' in rc:
+            settings['reconnect']['modifier_profiles'] = modifiers.clean_profiles(rc['modifier_profiles'])
         if rc.get('method') in ('coordinates','image'):
             settings['reconnect']['method'] = rc['method']
         if rc.get('server_mode') in ('public','ps_code','gamepass'):
@@ -1411,6 +1427,8 @@ def load_settings(saved):
         settings["recognition_mode"] = saved["recognition_mode"]
     settings["hybrid_opt_in"] = saved.get("hybrid_opt_in") is True or (
         "hybrid_opt_in" not in saved and saved.get("recognition_mode") == "hybrid_beta")
+    if isinstance(saved.get("reward_analytics"), bool):
+        settings["reward_analytics"] = saved["reward_analytics"]
     if isinstance(saved.get("fix_loot"), bool):
         settings["fix_loot"] = saved["fix_loot"]
     if isinstance(saved.get("animations"), bool):
@@ -2119,7 +2137,7 @@ def default_builtin_commands(family):
         prefix += "# Saving these commands overrides the normal opening on NEXT Start.\n"
         body = ["native prepare", "native dash_spam"]
         if family == "Blood Awakening":
-            body += ["native blood_strafe", "native shift"]
+            body += ["native shift"]
         else:
             body += ["native strafe", "press ability3"]
             if family == "Shiki":
@@ -2557,6 +2575,7 @@ def _macro_mouse_rel(dx, dy):
     if _background_unfocused():
         return _background_backend.move_relative(dx, dy)
     if IS_WIN:
+        _guard_standard_input('move')
         ctypes.windll.user32.mouse_event(0x0001, int(dx), int(dy), 0, 0)   # MOUSEEVENTF_MOVE
     else:
         pydirectinput.moveRel(int(dx), int(dy), _pause=False)
@@ -4090,6 +4109,93 @@ def await_standard_ps_input():
         state['background_ps_code_waiting'] = False
 
 
+class _StandardFocusAPI:
+    """Reuse the verified Roblox process lookup; fast path checks HWND + PID."""
+    def __init__(self):
+        self.backend = _BackgroundRobloxWindow()
+        self.u = self.backend.u
+        self.wt = self.backend.wt
+        self.u.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        self.u.SetForegroundWindow.restype = self.wt.BOOL
+        self.u.GetCursorPos.argtypes = [ctypes.POINTER(self.wt.POINT)]
+        self.u.GetCursorPos.restype = self.wt.BOOL
+        self.u.WindowFromPoint.argtypes = [self.wt.POINT]
+        self.u.WindowFromPoint.restype = ctypes.c_void_p
+        self.u.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        self.u.GetAncestor.restype = ctypes.c_void_p
+
+    def _pid(self, hwnd):
+        pid = self.wt.DWORD()
+        if not self.u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)):
+            return 0
+        return pid.value
+
+    def resolve(self):
+        hwnd = self.backend.bind()
+        return hwnd, self._pid(hwnd)
+
+    def valid(self, target):
+        hwnd, pid = target
+        return bool(pid and self.u.IsWindow(hwnd) and not self.u.IsIconic(hwnd)
+                    and self._pid(hwnd) == pid)
+
+    def focused(self, target):
+        return self.u.GetForegroundWindow() == target[0]
+
+    def activate(self, target):
+        self.u.SetForegroundWindow(target[0])
+
+    def pointer_on_target(self, target):
+        pt = self.wt.POINT()
+        if not self.u.GetCursorPos(ctypes.byref(pt)):
+            return False
+        hit = self.u.WindowFromPoint(pt)
+        return bool(hit and self.u.GetAncestor(hit, 2) == target[0])
+
+
+_standard_guard = None
+_standard_guard_lock = threading.RLock()
+
+
+def _guard_standard_input(action):
+    """Only active Windows runs may restore focus; never touch idle/settings input."""
+    global _standard_guard
+    if not IS_WIN or _background_run_enabled or not running():
+        return
+    while True:
+        if state.get('quit'):
+            raise SystemExit
+        # Preserve ordinary Pause/Resume. Do not activate a window during Pause.
+        if state.get('paused'):
+            time.sleep(.05)
+            continue
+        with _standard_guard_lock:
+            try:
+                if _standard_guard is None:
+                    _standard_guard = ForegroundGuard(_StandardFocusAPI())
+                restored = _standard_guard.check(action,
+                    lambda: state.get('quit') or state.get('paused'),
+                    allow_rebind=bool(state.get('reconnecting')))
+                if restored:
+                    log('Popup protection: Roblox foreground restored')
+                return
+            except Exception as exc:
+                if state.get('quit'):
+                    raise SystemExit
+                if state.get('paused'):
+                    continue
+                reason = str(exc) if isinstance(exc, FocusGuardError) else type(exc).__name__
+                if state.get('reconnecting') and settings['reconnect'].get('method') == 'image':
+                    raise image_rc.ReconnectError('Popup protection: ' + reason) from exc
+                message = 'Popup protection: ' + reason + '; stopped to prevent repeated failed runs.'
+                state['quit'] = True
+                log(message)
+                show('Input protection stopped macro', message)
+                if settings.get('webhook', {}).get('notify_error', False):
+                    notify_async(message)
+                raise SystemExit
+
+
 class _BackgroundInputProxy:
     """Preserve original pydirectinput exactly unless an opt-in run is unfocused."""
     def __init__(self, original):
@@ -4119,6 +4225,8 @@ class _BackgroundInputProxy:
 
     def keyDown(self, key, *args, **kwargs):
         path = 'window' if _background_unfocused() else 'desktop'
+        if path == 'desktop':
+            _guard_standard_input('key')
         if path == 'window':
             result = _background_backend.key(key, True)
         else:
@@ -4155,11 +4263,13 @@ class _BackgroundInputProxy:
             if x is None or y is None:
                 raise BackgroundModeUnavailable('Background mouse requires explicit coordinates')
             return _background_backend.move_to_screen(x, y)
+        _guard_standard_input('position')
         return self.original.moveTo(x, y, *args, **kwargs)
 
     def moveRel(self, dx=0, dy=0, *args, **kwargs):
         if _background_unfocused():
             return _background_backend.move_relative(dx, dy)
+        _guard_standard_input('move')
         return self.original.moveRel(dx, dy, *args, **kwargs)
 
     def click(self, *args, **kwargs):
@@ -4167,6 +4277,7 @@ class _BackgroundInputProxy:
             if args:
                 raise BackgroundModeUnavailable('Background click requires a named button')
             return _background_backend.click(kwargs.get('button', 'left'))
+        _guard_standard_input('click')
         return self.original.click(*args, **kwargs)
 
 
@@ -4178,14 +4289,22 @@ pydirectinput = _BackgroundInputProxy(pydirectinput)
 def roblox_area():
     """Screen area inside the Roblox window (below its title bar) as an mss-style dict,
     or None if Roblox isn't open or is minimized."""
-    u = ctypes.windll.user32
-    hwnd = u.FindWindowW(None, "Roblox")
-    rect = (ctypes.c_long * 4)()            # left, top, right, bottom
-    if not (hwnd and not u.IsIconic(hwnd) and u.GetClientRect(hwnd, rect) and rect[2] and rect[3]):
+    if not IS_WIN:
         return None
-    w, h = rect[2], rect[3]
-    u.ClientToScreen(hwnd, rect)           # rect[0:2] becomes the client's top-left on screen
-    return {"left": rect[0], "top": rect[1], "width": w, "height": h}
+    from ctypes import wintypes as wt
+    u = ctypes.windll.user32
+    u.FindWindowW.argtypes=[wt.LPCWSTR,wt.LPCWSTR];u.FindWindowW.restype=wt.HWND
+    u.IsIconic.argtypes=[wt.HWND];u.IsIconic.restype=wt.BOOL
+    u.GetClientRect.argtypes=[wt.HWND,ctypes.POINTER(wt.RECT)];u.GetClientRect.restype=wt.BOOL
+    u.ClientToScreen.argtypes=[wt.HWND,ctypes.POINTER(wt.POINT)];u.ClientToScreen.restype=wt.BOOL
+    hwnd = u.FindWindowW(None, "Roblox")
+    rect=wt.RECT();point=wt.POINT(0,0)
+    if not (hwnd and not u.IsIconic(hwnd) and u.GetClientRect(hwnd,ctypes.byref(rect))):
+        return None
+    w,h=int(rect.right-rect.left),int(rect.bottom-rect.top)
+    if w<=0 or h<=0 or not u.ClientToScreen(hwnd,ctypes.byref(point)):
+        return None
+    return {"left":int(point.x),"top":int(point.y),"width":w,"height":h}
 
 
 def _background_area():
@@ -4219,6 +4338,9 @@ def frame_to_screen(cx, cy):
     area = _capture_rect if _adaptive_run_enabled and _capture_rect else _monitor
     if not area:
         raise RuntimeError("Screen capture has not been initialized")
+    if _adaptive_run_enabled and IS_WIN and not _background_run_enabled:
+        if not compat.geometry_current(area, roblox_area()):
+            raise RuntimeError("Adaptive Resolution: Roblox client moved or is unavailable; restart after repositioning")
     return (int(area["left"] + cx * _scale),
             int(area["top"] + cy * _scale))
 
@@ -4250,23 +4372,36 @@ def grab_roblox():
     return shot
 
 
-def notify_mission_async(result, found, mission_seconds=None):
+def notify_mission_async(result, found, mission_seconds=None, *, shot=None):
+    """Attach the verified pre-Retry image, never a new post-click capture."""
     if not webhook_url() or not settings["webhook"]["notify_mission"]:
         return
     embed = mission_embed(result, found, mission_seconds)
-    try:
-        shot = grab_roblox()   # grab now (before the retry click); encode + send in background
-    except Exception as e:  # noqa: BLE001
-        log(f"Discord: no screenshot ({type(e).__name__}: {e})")
-        shot = None
 
     review = _grid_review
     mission = state.get("grid_mission", 0)
+    reward_family = settings["family"]
     def work():
         from grid114.reward_summary import reward_field
-        summary = review.webhook_snapshot(mission) if review else None
-        embed["fields"].append(reward_field(summary))
-        png = None if shot is None else cv2.imencode(".png", shot)[1].tobytes()
+        if review is not None:
+            from grid114.reward_preview import preview_field
+            try:
+                if mission_seconds is not None:
+                    time.sleep(.8)  # Discord worker only; allow already-running observer to finish terminal sampling
+                    summary=review.snapshot(mission)
+                else:summary=None
+            except Exception:summary=None
+            embed["fields"].append(preview_field(summary, reward_family))
+        else:
+            field = reward_field(None, reward_family)
+            field['name'] = 'REWARD ANALYTICS (BETA)'
+            field['value'] = 'Reward Analytics is disabled or unavailable. Enable reward estimates in Settings > Detection before Start.'
+            embed['fields'].append(field)
+        report_shot = shot
+        if report_shot is not None and report_shot.shape[0] > 1080:
+            factor = 1080 / report_shot.shape[0]
+            report_shot = cv2.resize(report_shot, None, fx=factor, fy=factor, interpolation=cv2.INTER_AREA)
+        png = None if report_shot is None else cv2.imencode(".png", report_shot)[1].tobytes()
         ok, msg = post_webhook("", png=png, ping=False, embed=embed)
         if not ok:
             log(f"Discord: {msg}")
@@ -4539,6 +4674,43 @@ _shared_scan_counts = {'published': 0, 'reused': 0}
 _grid_review = None
 
 
+def reward_capture_context():
+    """Stamp a genuinely new capture before acquisition; never use shared cache."""
+    review = _grid_review
+    mission = state.get('grid_mission',0)
+    terminal = state.get('reward_terminal_mission') == mission
+    if (review is None or not mission or state.get('quit') or state.get('paused')
+            or state.get('reconnecting') or
+            (state.get('mission_t0') is None and not terminal)):
+        return None
+    return review, mission, time.monotonic()
+
+
+def submit_reward_capture(context, frame):
+    """Nonblocking, analytics-only path. Recheck session/run after capture."""
+    if context is None or frame is None:
+        return
+    review, mission, captured_at = context
+    now = reward_capture_context()
+    if (now is None or now[:2] != (review, mission) or
+            now[2] - captured_at > 2 or now[2] < captured_at):
+        return
+    try:review.submit(frame, mission, captured_at, trusted_capture=True)
+    except Exception:pass
+
+
+def finish_reward_capture(frame=None):
+    """Seal only a known in-session result; never count an initial/stale Retry."""
+    mission = state.pop('reward_terminal_mission',None)
+    review = _grid_review
+    if review is not None and mission and mission == state.get('grid_mission'):
+        try:
+            accepted = review.request_finish(mission) if frame is None else review.request_finish(mission, terminal_frame=frame)
+            if not accepted:
+                log('Reward Analytics: terminal handoff unavailable; result unknown')
+        except Exception:pass
+
+
 def _publish_shared_scan(frame, area, scale):
     global _shared_scan_frame
     if frame is None or area is None or frame.size == 0:
@@ -4550,9 +4722,6 @@ def _publish_shared_scan(frame, area, scale):
     with _shared_scan_lock:
         _shared_scan_frame = (frame, time.monotonic(), coords, scale)
         _shared_scan_counts['published'] += 1
-    review = _grid_review
-    if review is not None:
-        review.submit(frame, state.get("grid_mission", 0))
 
 
 def _latest_shared_scan():
@@ -4605,8 +4774,6 @@ def _watchdog_scan_interval():
         return max(interval, .85)
     if state.get('reconnecting'):
         return max(interval, .65)
-    if _grid_review is not None:
-        return .16
     if state.get('phase_status') == 'waiting':
         return max(interval, .40)
     return interval
@@ -5353,6 +5520,7 @@ def start_macro(manual=False):
                      phase_status="waiting", mission_t0=None, rescuing=False,
                      retry_processing=False, retry_guard_until=0.0)
         state['session_active']=True
+        state.pop('reward_terminal_mission',None)
         state['user_stopped']=False
         state['disconnect_alert_sent']=False
         state['background_ps_code_waiting']=False
@@ -5366,7 +5534,12 @@ def start_macro(manual=False):
             _shared_scan_counts.update(published=0, reused=0)
         # Keep the guard until the worker is published and started. Otherwise
         # Stop could authorize an install in the gap after state initialization.
-        try:session_history().begin(settings['family'])
+        try:
+            from grid114.profile_analytics import session_profile
+            profile = session_profile(settings, state.get('analytics_preset'))
+        except Exception:
+            profile = None  # optional analytics must not prevent Start
+        try:session_history().begin(settings['family'], profile)
         except OSError:pass
         worker = threading.Thread(target=macro_main, daemon=True)
         worker.start()
@@ -5960,6 +6133,9 @@ def _retry_watch_worker(stop):
                     continue
                 try:
                     captured_at = time.monotonic()
+                    reward_context = reward_capture_context()
+                    reward_window = bool(state.get('raid_terminal_wait') or state.get('raid_chest_active')
+                                         or state.get('reward_terminal_mission') == state.get('grid_mission',0))
                     frame = _retry_watch_capture(scout)
                     n += 1
                     # A single capture feeds both passive observers.
@@ -5991,6 +6167,9 @@ def _retry_watch_worker(stop):
                     retry_scan = _watchdog_scan_retry(n)
                     found = (_retry_watch_match(frame, n) if frame is not None and retry_scan
                              else None)
+                    # Same watchdog acquisition, no extra captures or matching.
+                    if not stop.is_set() and (reward_window or found is not None):
+                        submit_reward_capture(reward_context, frame)
                     if (frame is not None and retry_scan and not stop.is_set()
                             and settings["family"] == "Female Raid"):
                         # Freshness is measured from capture, not from the end
@@ -6102,11 +6281,13 @@ def scan_for_retry(check_grab=True, *, fast_screening=False):
         # Fast Mode may shorten scan intervals but NEVER bypass confirmation.
         match = found[0]
         time.sleep(RETRY_CONFIRM_DELAY)
+        reward_context = reward_capture_context()
         fresh = grab_screen()
         again = find_retry(fresh)
         if (again and _retry_inside_panel(again[0], fresh)
                 and abs(again[0][0] - match[0]) <= 15
                 and abs(again[0][1] - match[1]) <= 15):
+            submit_reward_capture(reward_context, fresh)
             raise RetryFound(again[0], again[1], fresh if tv(settings["family"], "fast_mode") else None)
 
 
@@ -6115,6 +6296,7 @@ def _mouse_move_down(pixels):
     if _background_unfocused():
         return _background_backend.move_relative(0, pixels)
     if IS_WIN:
+        _guard_standard_input('move')
         ctypes.windll.user32.mouse_event(0x0001, 0, int(pixels), 0, 0)   # MOUSEEVENTF_MOVE
     else:
         pydirectinput.moveRel(0, int(pixels), _pause=False)
@@ -6408,6 +6590,123 @@ def reconnect_countdown(i, total, name, seconds):
         wait(min(0.5, remaining), scan=False)
 
 
+def reconnect_modifier_mode():
+    fam = settings['family']
+    if fam == 'Female Raid': return 'female'
+    if fam in ATTACK_FAMILIES: return 'attack'
+    if not family_is_raid(fam): return 'mission'
+    return None
+
+
+def active_modifier_profile():
+    mode = reconnect_modifier_mode()
+    if mode is None: return None
+    profile = modifiers.clean_profiles(settings['reconnect'].get('modifier_profiles'))[mode]
+    return (mode, profile) if profile['enabled'] else None
+
+
+def make_modifier_runner(matcher, mode, profile, capture, convert, check, progress):
+    if not IS_WIN or _background_run_enabled:
+        raise image_rc.ReconnectError('Modifiers require foreground Roblox on Windows')
+    if settings.get('adaptive_resolution', False):
+        raise image_rc.ReconnectError('Video-calibrated Modifiers requires Legacy capture for this test build')
+    vision=modifier_scroll.MenuVision(os.path.dirname(asset_path('modifiers_video/panel.png')),mode)
+    initial_area=roblox_area()
+    if not initial_area:raise image_rc.ReconnectError('Modifiers: Roblox client unavailable')
+    def disconnected(frame):
+        return bool(matcher.find(frame,'reconnect') or image_rc.find_leave_disconnect(frame))
+    def foreground():
+        check()
+        try:
+            backend=_BackgroundRobloxWindow(); hwnd=backend.bind()
+            if not hwnd or backend.unfocused():raise image_rc.ReconnectError('Modifiers: focus Roblox')
+            if roblox_area()!=initial_area:raise image_rc.ReconnectError('Modifiers: Roblox window changed')
+        except image_rc.ReconnectError:raise
+        except Exception as exc:raise image_rc.ReconnectError('Modifiers: foreground unavailable') from exc
+    def guarded_capture():
+        foreground(); frame=capture(); foreground(); return frame
+    def move_safe(x,y):
+        foreground();pydirectinput.moveTo(x,y);foreground()
+        if not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: focus or pointer changed')
+    def safe_click(hit):
+        x,y=convert(hit.x,hit.y);move_safe(x,y);check()
+        if convert(hit.x,hit.y)!=(x,y) or not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: target changed before click')
+        if pydirectinput.click() is False:
+            raise image_rc.ReconnectError('Modifiers: click rejected')
+        if hit.name!='start':
+            # Give Roblox time to consume the click before removing hover.
+            time.sleep(.15)
+            nx,ny=convert(960,310);move_safe(nx,ny)
+    def safe_scroll(hit,direction):
+        x,y=convert(hit.x,hit.y);move_safe(x,y);check()
+        if convert(hit.x,hit.y)!=(x,y) or not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: target changed before scroll')
+        ctypes.windll.user32.mouse_event(0x0800,0,0,ctypes.c_ulong(120*direction).value,0)
+    return modifier_scroll.ScrollRestore(vision,profile['selected'],guarded_capture,safe_click,safe_scroll,check,disconnected,progress)
+
+
+def restore_reconnect_modifiers(matcher, mode, profile):
+    # The existing reconnect owner retains exclusive input ownership.
+    def check():
+        tick(scan_retry=False)
+        if state.get('quit'):raise SystemExit
+        if state.get('paused'):raise image_rc.ReconnectError('Modifiers: paused')
+    def progress(msg):
+        show('Reconnecting',msg);log('Reconnect: '+msg)
+    return make_modifier_runner(matcher,mode,profile,grab_screen,frame_to_screen,check,progress).run()
+
+
+def start_modifier_test(mode, selected, start_after=False):
+    """DEVELOPMENT ONLY: same restore routine, no reconnect, no combat, no stats."""
+    global worker
+    with _update_install_guard:
+        if running() or failsafe_test_running():raise image_rc.ReconnectError('Stop all macro/test runs first')
+        if any(_update.get(k) for k in ('install_launched','handoff_pending','handoff_uncertain')):
+            raise image_rc.ReconnectError('Update is pending; test unavailable')
+        if not IS_WIN or settings.get('background_mode') or settings.get('adaptive_resolution'):
+            raise image_rc.ReconnectError('Test requires Windows, Standard/Legacy capture')
+        if FORCE_SCALE:
+            raise image_rc.ReconnectError('Test requires default capture scale')
+        profile={'selected':list(selected)}
+        state.update(quit=False,paused=False,phase_status='waiting',user_stopped=False,session_active=True,manual_start=False)
+        def check():
+            if state.get('quit'):raise SystemExit
+            if state.get('paused'):raise image_rc.ReconnectError('Test paused; stopped before next input')
+        def work():
+            outcome='Modifier test cancelled';started=False
+            try:
+                for n in range(5,0,-1):
+                    log(f'Modifier test: switch to Roblox lobby in {n}s')
+                    for _ in range(10):check();time.sleep(.1)
+                if settings.get('auto_monitor',True):auto_detect_roblox_monitor()
+                with mss.mss() as sct:
+                    mon=dict(pick_monitor(sct.monitors))
+                    if (mon['width'],mon['height']) not in ((1920,1080),(1918,1078)):
+                        raise image_rc.ReconnectError('Initial test supports only calibrated 1920x1080 Legacy monitor')
+                    initial=roblox_area()
+                    if not initial:raise image_rc.ReconnectError('Roblox window unavailable')
+                    def geometry():
+                        if roblox_area()!=initial:raise image_rc.ReconnectError('Roblox window changed during test')
+                    def capture():
+                        check();geometry();return cv2.cvtColor(np.array(sct.grab(mon)),cv2.COLOR_BGRA2BGR)
+                    def convert(x,y):
+                        geometry();return mon['left']+int(x),mon['top']+int(y)
+                    matcher=image_rc.ImageMatcher(os.path.dirname(asset_path('rc_start.png')))
+                    runner=make_modifier_runner(matcher,mode,profile,capture,convert,check,lambda msg:log('Modifier test: '+msg))
+                    runner.run()
+                    if start_after:runner.start();started=True
+                    outcome='Modifier test: verified '+('START clicked; combat macro not running' if started else 'lobby; START not clicked')
+                    log(outcome)
+            except SystemExit:log(outcome)
+            except Exception as exc:
+                outcome='Modifier test failed: '+str(exc);log(outcome)
+            finally:
+                state.update(quit=False,paused=False,session_active=False,user_stopped=True,manual_start=False)
+                ev.put(('done',))
+                ev.put(('modifier_test_result', outcome, started))
+        worker=threading.Thread(target=work,daemon=True);worker.start()
+        ev.put(('status','waiting'))
+
+
 def reconnect_clicks():
     """After the rejoin: click the picked coordinates one by one (the 4 shared ones, then the 4 of
     the Missions / Raids tab). The first click (Pick a slot) waits until the Select picture is on
@@ -6416,6 +6715,7 @@ def reconnect_clicks():
     picture is on screen. Returns False when a picture did not show within RECONNECT_IMAGE_TIMEOUT
     (nothing more is clicked then), True when every click was made."""
     steps = reconnect_steps()
+    profile_at_start = active_modifier_profile() if settings["reconnect"].get("modifier_profiles") else None
     total = len(steps)
     for i, (name, (x, y), gate, key) in enumerate(steps, 1):
         if gate == "select":
@@ -6430,6 +6730,27 @@ def reconnect_clicks():
                                 else reconnect_click_delay())
             if gate and not reconnect_wait_for(gate, i, total, name):
                 return False
+        if key in RECONNECT_PLAY_KEYS and profile_at_start:
+            mode, profile = profile_at_start
+            try:
+                matcher = image_rc.ImageMatcher(os.path.join(getattr(sys,'_MEIPASS',app_dir()), 'image'))
+                restore_reconnect_modifiers(matcher,mode,profile)
+                tick(scan_retry=False)
+                frame=grab_screen(); marker='start' if mode=='mission' else 'raid_start'
+                hit=matcher.find(frame,marker)
+                if not hit or matcher.find(frame,'reconnect') or image_rc.find_leave_disconnect(frame):
+                    raise image_rc.ReconnectError('Modifiers: lobby START not confirmed')
+                px,py=frame_to_screen(hit.x,hit.y)
+                if abs(x-px)>max(12,hit.width*_scale/2) or abs(y-py)>max(8,hit.height*_scale/2):
+                    raise image_rc.ReconnectError('Modifiers: saved START coordinate differs from verified control')
+                pydirectinput.moveTo(x,y)
+                if state.get('quit'):raise SystemExit
+                if state.get('paused') or not chest_pointer_safe(x,y):
+                    raise image_rc.ReconnectError('Modifiers: START target unsafe')
+                pydirectinput.click()
+            except image_rc.ReconnectError as exc:
+                log(str(exc));return False
+            continue
         show("Reconnecting", f"Step {i}/{total}: clicking {name}")
         log(f"Reconnect step {i}/{total}: clicking {name} ({x}, {y})")
         click_middle(x, y)
@@ -6548,6 +6869,7 @@ def image_reconnect_rejoin(reason):
     state['mission_t0'] = None
     state['retry_processing'] = False
     release_all_keys()
+    profile = active_modifier_profile() if settings["reconnect"].get("modifier_profiles") else None
     matcher = image_rc.ImageMatcher(
         os.path.join(getattr(sys,'_MEIPASS',app_dir()), 'image')
         if getattr(sys,'frozen',False) else os.path.join(app_dir(),'image'),
@@ -6568,12 +6890,33 @@ def image_reconnect_rejoin(reason):
             if state.get('paused') or not IS_WIN or _background_run_enabled:
                 raise image_rc.ReconnectError('Stalled Reconnect Leave requires foreground Windows Roblox')
             pydirectinput.moveTo(px,py)
+            time.sleep(RECONNECT_MOVE_SETTLE_DELAY)
             if (state.get('quit') or state.get('paused') or not chest_pointer_safe(px,py)):
                 raise image_rc.ReconnectError('Stalled Reconnect Leave blocked: Roblox focus/target changed')
-            pydirectinput.click()
+            if pydirectinput.click() is False:
+                raise image_rc.ReconnectError('Reconnect Leave click rejected')
             log('Image Reconnect: clicked verified Leave after stalled Reconnect')
             return
-        click_middle(px,py)
+        if getattr(match, 'name', '') in ('start','raid_start') and profile:
+            if state.get('quit'):raise SystemExit
+            if state.get('paused'):raise image_rc.ReconnectError('Modifiers: paused before START')
+            pydirectinput.moveTo(px,py)
+            time.sleep(RECONNECT_MOVE_SETTLE_DELAY)
+            if state.get('quit'):raise SystemExit
+            if state.get('paused') or not chest_pointer_safe(px,py):
+                raise image_rc.ReconnectError('Modifiers: START target unsafe')
+            if pydirectinput.click() is False:
+                raise image_rc.ReconnectError('Modifiers: START click rejected')
+            return
+        if pydirectinput.moveTo(px,py) is False:
+            raise image_rc.ReconnectError('Reconnect pointer move rejected')
+        time.sleep(RECONNECT_MOVE_SETTLE_DELAY)
+        check()
+        if IS_WIN and not _background_run_enabled and not chest_pointer_safe(px,py):
+            raise image_rc.ReconnectError('Reconnect pointer or Roblox foreground changed')
+        if pydirectinput.click() is False:
+            raise image_rc.ReconnectError('Reconnect click rejected')
+        log('Image Reconnect: click dispatched for '+str(match.name)+'; awaiting visual confirmation')
     def scroll_home(hit):
         # Verified Home heading only; never click a clipped card.
         check()
@@ -6631,9 +6974,12 @@ def image_reconnect_rejoin(reason):
             return raid_start_ready(frame, reconnect=True)
         return bool(_start_template and find_quality_template(frame,_start_template,START_THRESHOLD))
     reconnect_pending = False
+    attempt = 0
     try:
-        for attempt in range(1, RECONNECT_MAX_ATTEMPTS+1):
-            log(f'Image Reconnect: route attempt {attempt}/{RECONNECT_MAX_ATTEMPTS}')
+        while True:
+            check()
+            attempt += 1
+            log(f'Image Reconnect: route attempt {attempt} (Stop to cancel)')
             try:
                 # When the Roblox reconnect prompt is visible, press it first.
                 # If already at the slot screen, resume from that known screen.
@@ -6652,13 +6998,13 @@ def image_reconnect_rejoin(reason):
                 # Also resume safely from Home/detail if a previous retry
                 # already clicked Leave or the game tile.
                 leave_hit = image_rc.find_leave_disconnect(frame)
-                if (attempt == 1 and str(reason).startswith('chest recovery:')
+                if ((attempt > 1 or str(reason).startswith('chest recovery:'))
                         and not leave_hit and not matcher.find(frame, 'reconnect')
                         and not matcher.slot_a_select(frame)
                         and not image_rc.find_roblox_home_game(frame)
                         and not image_rc.find_roblox_game_play(frame)
                         and not image_rc.find_roblox_home_shell(frame)):
-                    log('Chest Recovery: no Disconnect dialog; performing a real game relaunch')
+                    log('Image Reconnect: no verified entry screen; restarting game via existing rejoin route')
                     reconnect_launch(reason)
                     frame = capture()
                     leave_hit = image_rc.find_leave_disconnect(frame)
@@ -6698,11 +7044,13 @@ def image_reconnect_rejoin(reason):
                         scroll_home=scroll_home
                     ).wait_after_reconnect()
                     reconnect_pending = False
+                modifier_options = ({'before_start': lambda: restore_reconnect_modifiers(matcher, *profile)}
+                                    if profile else {})
                 flow=image_rc.ImageReconnectFlow(
                     matcher,capture,click,check,disconnect,_image_reconnect_progress,
                     enter_code,mission_ready,
                     server_mode=settings['reconnect'].get('server_mode','public'),
-                    ps_code=settings['reconnect'].get('ps_code',''), destination=destination)
+                    ps_code=settings['reconnect'].get('ps_code',''), destination=destination, **modifier_options)
                 flow.run()
                 log(f'Image Reconnect confirmed: {destination} HUD visible; resuming selected macro')
                 state['disconnect_alert_sent'] = False
@@ -6716,17 +7064,15 @@ def image_reconnect_rejoin(reason):
             except image_rc.ReconnectError as exc:
                 log(f'Image Reconnect verification failed: {exc}')
                 release_all_keys()
-            if attempt < RECONNECT_MAX_ATTEMPTS:
-                # Do not reuse stale positions from a failed step.
-                for _ in range(15):
-                    check();time.sleep(.2)
-        log('Image Reconnect gave up after the configured number of attempts')
-        try:session_history().record('error',reason='image_reconnect_failed')
-        except OSError:pass
-        capture_error_snapshot('reconnect_failed')
-        notify_async('Image Reconnect failed. Please check the Roblox screen.')
-        ev.put(('reconnect_failed',))
-        return False
+            # A failed verification is recoverable. Keep waiting/retrying until
+            # the user stops; never skip a gate or click an unknown position.
+            if attempt == RECONNECT_MAX_ATTEMPTS:
+                capture_error_snapshot('reconnect_retrying')
+                notify_async('Image Reconnect still retrying; Stop to cancel.')
+            delay = min(30, 3 * attempt)
+            show('Reconnecting', f'Verification failed; retrying in {delay}s')
+            for _ in range(delay * 5):
+                check();time.sleep(.2)
     finally:
         state['reconnecting']=False
         state['rc_next']=time.time()+RECONNECT_COOLDOWN
@@ -6904,7 +7250,7 @@ def tap(key):
 def release_all_keys():
     """Best effort: let go of every key the macro presses (called when it stops)."""
     for key in {KEY_ABILITY_1ST, KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST,
-                KEY_DASH, KEY_STRAFE, KEY_STRAFE_D, KEY_GRAB, KEY_BACK, KEY_RAID_SKIP}:
+                KEY_DASH, KEY_STRAFE, KEY_STRAFE_D, KEY_GRAB, KEY_BACK, KEY_RAID_SKIP, "w"}:
         try:
             pydirectinput.keyUp(key)
         except Exception:  # noqa: BLE001
@@ -6974,10 +7320,28 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                      + list(_loot_extra_templates.get(quality, {}).get(k, []))
                   for k in wanted if _loot_templates.get(quality, {}).get(k) is not None}
                  if want_loot else {})
+    serum_guard = None
+    if 'female_serum' in loot_tpls:
+        # Do not allow broad background matches or Hybrid to count Serum.
+        try:
+            from grid114.serum_quantity import verified_serum_hit
+            from grid114.reward_preview import ROOT as reward_root
+            ref = _read_image(asset_path('loot_female_serum_result_alt.png'))
+            with np.load(reward_root/'v114/panel_candidate.npz',allow_pickle=False) as data:
+                panel = dict(data)
+            serum_guard = lambda screen: verified_serum_hit(screen,ref,panel)
+        except Exception as exc:
+            log('Female Serum guard unavailable: '+type(exc).__name__)
+        loot_tpls['female_serum'] = []  # exclusively handled by strict grid guard
     end = time.time() + (LOOT_SCAN_TIME if scan_time is None else scan_time)
     frames = 0
     while True:
+        reward_context = (reward_capture_context() if frame is None and
+                          state.get('reward_terminal_mission') == state.get('grid_mission',0) else None)
         screen = frame if frame is not None else grab_screen()
+        # Saved fast-mode frames have already been observed (or their provenance
+        # is unknown); never submit them again as fresh.
+        submit_reward_capture(reward_context, screen)
         frames += 1
         height, width = screen.shape[:2]
         # The Retry button and its loot/result panel are near the screen center.
@@ -6992,6 +7356,12 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
             best = None
             uncertain = None
             size = 1.0
+            if kind=='female_serum' and serum_guard is not None:
+                try:
+                    hit=serum_guard(screen)
+                    if hit is not None:best=(hit[0]-x0,hit[1]-y0,*hit[2:])
+                except Exception as exc:
+                    log('Female Serum guard rejected frame: '+type(exc).__name__)
             for tpl in templates:
                 if tpl is None:
                     continue
@@ -7393,7 +7763,7 @@ def shift_sequence(fam=None):
 
     set_step(8)
     move = settings["move_shifted"]
-    hold_key = KEY_STRAFE_D if move == "Right" else KEY_STRAFE if move == "Left" else None
+    hold_key = {"Right": KEY_STRAFE_D, "Left": KEY_STRAFE, "Straight": "w"}.get(move)
     hold_txt = f"holding {hold_key.upper()}" if hold_key else "standing still"
     log(f"Ability 5 over and over + {hold_txt} (until the mission ends "
         f"or the mission passes {mission_timeout():g}s)")
@@ -7774,7 +8144,7 @@ def raid_finish(match, phase=True):
         if phase:
             raid_phase(4, 'Opening chests', 'Finish button seen')
         for n, key in ((1, 'chest1'), (2, 'chest2')):
-            if n == 2 and not t('open_chest2'):
+            if (n == 1 and not t('open_free_chest')) or (n == 2 and not t('open_chest2')):
                 continue
             spot = t(key)
             if spot is None:
@@ -7955,7 +8325,7 @@ def warn_raid_config():
     fam = settings["family"]
     if fam == "Female Raid":
         return
-    if tv(fam, "chest1") is None:
+    if tv(fam, "open_free_chest") and tv(fam, "chest1") is None:
         log(f"WARNING: {fam} - Chest 1 coordinate is not set! "
             "Set it in Settings > Macros > Chest locations.")
     if tv(fam, "open_chest2") and tv(fam, "chest2") is None:
@@ -8195,7 +8565,9 @@ def female_chests():
     try:
         release_all_keys()
         chest_focus_game()
-        sides = ['left', 'right'] if tv('Female Raid', 'open_chest2') else ['left']
+        sides = (['left'] if tv('Female Raid', 'open_free_chest') else [])
+        if tv('Female Raid', 'open_chest2'):
+            sides.append('right')
         for side in sides:
             raid_phase(4, 'Opening chests', 'Free chest' if side == 'left' else "Emperor's Trove")
             deadline = time.monotonic() + CHEST_OPEN_TIMEOUT
@@ -8396,7 +8768,7 @@ def attack_titan_chests():
         locate = lambda frame: attack_titan_picture('attack_finish', frame)
         raid_phase(4, 'Opening chests', 'CHESTS screen detected')
         for key, label, enabled in (
-            ('chest1', "Raider's Chest", True),
+            ('chest1', "Raider's Chest", bool(t('open_free_chest'))),
             ('chest2', "Emperor's Trove", bool(t('open_chest2'))),
         ):
             if not enabled:
@@ -8430,6 +8802,9 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
     t = lambda k: tv(settings["family"], k)
     detector = detector or ColossalHUD(_raid_templates, t("heatwave_threshold"))
     female = settings["family"] == "Female Raid"
+    from scan_stage_timings import ScanStageTimings
+    stages = ScanStageTimings(enabled=female)
+    timed = stages.call
     intervals = ({"5": 0., "3": .75} if female else
                  {slot: t("skill" + slot + "_interval") for slot in ("5", "3", "1")})
     scheduler = BloodSkillScheduler(
@@ -8455,8 +8830,8 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
         if first_frame is not None:
             frame, first_frame = first_frame, None
         else:
-            tick(defer_raid_skip=True) if female else tick()
-            frame = grab_screen()
+            timed("tick", tick, defer_raid_skip=True) if female else tick()
+            frame = timed("capture", grab_screen)
         if female:
             captured_at = time.monotonic()
             if last_capture_at is not None:
@@ -8464,8 +8839,10 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                 if gap > .5 and captured_at - last_slow_log >= 5.:
                     log(f"Female Raid combat scan gap {gap*1000:.0f}ms (target <=500ms)")
                     last_slow_log = captured_at
+                    log("Female Raid scan stage timing: " + stages.report(reset=True))
             last_capture_at = captured_at
-        cutscene = (attack_titan_skip_visible(frame, auto_skip=True) if female
+            stages.expire_if_old()
+        cutscene = (timed("skip", attack_titan_skip_visible, frame, auto_skip=True) if female
                     else attack_titan_skip_visible(frame))
         now = time.monotonic()
         if cutscene or (not female and now - _attack_skip.get("last_seen", -100.) < .35):
@@ -8479,9 +8856,9 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                 time.sleep(.04)
             continue
         if female:
-            hud, heat, seismic, skill3 = detector.observe_skills(frame)
+            hud, heat, seismic, skill3 = timed("hud", detector.observe_skills, frame)
         else:
-            hud, heat, seismic = detector.observe(frame)
+            hud, heat, seismic = timed("hud", detector.observe, frame)
             skill3 = None
         if female:
             diagnostic = (hud, heat, seismic, skill3, scheduler.stage, scheduler.confirmed_activations)
@@ -8497,7 +8874,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
         if not hud:
             if female:
                 full = now >= next_full_chest
-                check_colossal_chest(frame, fast=not full)
+                timed("chest", check_colossal_chest, frame, fast=not full)
                 if full:
                     next_full_chest = time.monotonic() + .5
             else:
@@ -8517,12 +8894,12 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             if female and slot == "4" and scheduler.stage == 'await_first_dark':
                 # Before repeating a toggle, reject stale Ready evidence.
                 # This is separate from the first activation's priority.
-                retry_frame = grab_screen()
+                retry_frame = timed("capture", grab_screen)
                 retry_capture_at = time.monotonic()
-                retry_hud, retry_heat, _, _ = detector.observe_skills(retry_frame)
-                if attack_titan_skip_visible(retry_frame):
+                retry_hud, retry_heat, _, _ = timed("ack_hud", detector.observe_skills, retry_frame)
+                if timed("ack_skip", attack_titan_skip_visible, retry_frame):
                     retry_hud = False
-                check_colossal_chest(retry_frame, fast=retry_hud)
+                timed("chest", check_colossal_chest, retry_frame, fast=retry_hud)
                 scheduler.observe_female_heat_ack(time.monotonic(), hud=retry_hud, heatwave=retry_heat,
                                                   observed_at=retry_capture_at)
                 if scheduler.last_event:
@@ -8533,7 +8910,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                     continue
             else:
                 if female:
-                    check_colossal_chest(frame, fast=hud)
+                    timed("chest", check_colossal_chest, frame, fast=hud)
                 else:
                     check_colossal_chest(frame)
             if slot == "4":
@@ -8542,7 +8919,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                 log("Seismic Shock: sending Skill 5 on ready icon")
             elif female:
                 log(f"Female Raid: sending Skill {slot} (verified ready icon)")
-            delivered = tap(keys[slot])
+            delivered = timed("input", tap, keys[slot])
             if female and delivered is False:
                 log(f"Female Raid: Skill {slot} input reported failure; no new activation recorded")
                 continue
@@ -8560,10 +8937,10 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                         break
                     if ack_index and time.monotonic() - ack_started >= .35:
                         break
-                    ack_frame = grab_screen()
+                    ack_frame = timed("capture", grab_screen)
                     ack_capture_at = time.monotonic()
-                    ack_hud, ack_heat, _, _ = detector.observe_skills(ack_frame)
-                    if attack_titan_skip_visible(ack_frame):
+                    ack_hud, ack_heat, _, _ = timed("ack_hud", detector.observe_skills, ack_frame)
+                    if timed("ack_skip", attack_titan_skip_visible, ack_frame):
                         ack_hud = False
                     confirmed = scheduler.observe_female_heat_ack(
                         time.monotonic(), hud=ack_hud, heatwave=ack_heat, observed_at=ack_capture_at)
@@ -8610,6 +8987,9 @@ def blood_shift_until_confirmed(detector):
     t = lambda k: tv(settings["family"], k)
     sightings, presses, next_press = 0, 0, 0.
     female = settings["family"] == "Female Raid"
+    from scan_stage_timings import ScanStageTimings
+    stages = ScanStageTimings(enabled=female)
+    timed = stages.call
     status_at = time.monotonic() + (5. if female else 20.)
     last_capture_at = None
     max_gap = 0.
@@ -8619,8 +8999,8 @@ def blood_shift_until_confirmed(detector):
     log("Female Raid: continuous Shift HUD scan; no timed scan batches" if female else
         "Blood Awakening: confirming Colossal from form HUD (slots 2/3)")
     while True:
-        tick(defer_raid_skip=True) if female else tick()
-        frame = grab_screen()
+        timed("tick", tick, defer_raid_skip=True) if female else tick()
+        frame = timed("capture", grab_screen)
         if female:
             captured_at = time.monotonic()
             scan_count += 1
@@ -8630,20 +9010,26 @@ def blood_shift_until_confirmed(detector):
                 if gap > .5 and captured_at - last_slow_log >= 5.:
                     log(f"Female Raid Shift scan gap {gap*1000:.0f}ms (target <=500ms)")
                     last_slow_log = captured_at
+                    log("Female Raid scan stage timing: " + stages.report(reset=True))
             last_capture_at = captured_at
-        if (attack_titan_skip_visible(frame, auto_skip=True) if female else attack_titan_skip_visible(frame)):
+            stages.expire_if_old()
+        if (timed("skip", attack_titan_skip_visible, frame, auto_skip=True) if female else attack_titan_skip_visible(frame)):
             sightings = 0
             if not female:
                 time.sleep(.045)
             continue
-        if female and not presses and attack_titan_start_icon_visible(frame) is True:
-            check_colossal_chest(frame, fast=True)
-            tap(KEY_ABILITY_LAST)
+        # Reuse a negative Acoustic observation of this exact frame below.
+        # No cached recognition is reused across different captures.
+        acoustic_checked = female and not presses
+        acoustic_ready = timed("acoustic", attack_titan_start_icon_visible, frame) if acoustic_checked else None
+        if acoustic_checked and acoustic_ready is True:
+            timed("chest", check_colossal_chest, frame, fast=True)
+            timed("input", tap, KEY_ABILITY_LAST)
             presses += 1
             log("Female Raid: Skill 5 Shift sent immediately on verified Acoustic Shells")
             next_press = time.monotonic() + float(t("shift_spam_interval"))
             continue
-        hud, heat, _ = detector.observe(frame)
+        hud, heat, _ = timed("hud", detector.observe, frame)
         if hud:
             sightings += 1
             if sightings >= 2:
@@ -8658,18 +9044,19 @@ def blood_shift_until_confirmed(detector):
         now = time.monotonic()
         # The key interval controls input only, never observation. Female
         # evaluates Acoustic Shells every eligible frame, including between presses.
-        human_ready = attack_titan_start_icon_visible(frame) if female else True
+        human_ready = (acoustic_ready if acoustic_checked else
+                       timed("acoustic", attack_titan_start_icon_visible, frame)) if female else True
         if female:
             # No combat input on unknown HUD. Screen chest candidates each
             # frame, retain periodic full recognition on animation/HUD loss.
             full = not human_ready and now >= next_full_chest
-            check_colossal_chest(frame, fast=not full)
+            timed("chest", check_colossal_chest, frame, fast=not full)
             if full:
                 next_full_chest = time.monotonic() + .5
         else:
             check_colossal_chest(frame)
         if now >= next_press and human_ready:
-            tap(KEY_ABILITY_LAST)
+            timed("input", tap, KEY_ABILITY_LAST)
             presses += 1
             if female and presses == 1:
                 log("Female Raid: Skill 5 Shift sent on verified Acoustic Shells")
@@ -8809,6 +9196,7 @@ def attack_titan_blood_routine():
 
 
 def run_mission():
+    state.pop('reward_terminal_mission',None)
     state["grid_mission"] = state.get("grid_mission", 0) + 1
     state["manual_start"] = False   # a mission is running now: forget any leftover F8 press
     state["mission_t0"] = time.time()   # for the stuck-mission rescue (failsafe time)
@@ -8877,31 +9265,14 @@ def run_mission():
     log(f"Movement: spamming dash for {dash_time:g}s")
     spam_recorded_dash(KEY_DASH, dash_time)
 
-    set_step(2)
-    if not blood:       # Blood Awakening goes from the dash straight into its strafing (no delay)
+    if not blood:
+        set_step(2)
         show("Strafe", f"Double-tap {KEY_STRAFE.upper()}")
         double_tap(KEY_STRAFE)
         wait(tv(fam, "after_strafe"), scan=False)
 
     if blood:
-        # Blood Awakening: no ability 3 / buying time / ability 4 - strafe left, then the ability 5 shift
-        left_time = tv("Blood Awakening", "strafe_left_time")
-        if left_time > 0:
-            show("Strafe left", f"Strafing {KEY_STRAFE.upper()} for {left_time:g}s")
-            log(f"Blood Awakening: strafing left ({KEY_STRAFE.upper()}) for {left_time:g}s")
-            end = time.time() + left_time
-            next_strafe = time.time()
-            while True:                              # same strafing as Shiki's buying time
-                now = time.time()
-                remaining = end - now
-                if remaining <= 0:
-                    break
-                detail(f"Strafing left... {remaining:.0f}s left")
-                if now >= next_strafe:
-                    double_tap(KEY_STRAFE)
-                    next_strafe = time.time() + random.uniform(*tv("Blood Awakening", "strafe_gap"))
-                wait(0.05, scan=False)
-        log("Blood Awakening: going to the ability 5 shift")
+        log("Blood Awakening: dash complete; going directly to Skill 5 Shift")
     else:
         set_step(3)
         show("Ability 3")
@@ -9000,9 +9371,7 @@ def auto_detect_roblox_monitor():
         cx, cy = area["left"] + area["width"] // 2, area["top"] + area["height"] // 2
         with mss.mss() as sct:
             mons = list(sct.monitors)[1:]
-        hit = next((i for i, mon in enumerate(mons, 1)
-                    if mon["left"] <= cx < mon["left"] + mon["width"]
-                    and mon["top"] <= cy < mon["top"] + mon["height"]), None)
+        hit = compat.monitor_for_client(area, mons)
         if hit is None:
             return
         if hit != MONITOR_INDEX:
@@ -9035,7 +9404,8 @@ def _log_overrides():
 def macro_main():
     global _sct, _monitor, _scale, _retry_template, _start_template, _attack_start_template, _grab_template
     global _shiki_ability4_icon, _disconnect_template, _adaptive_run_enabled, _capture_rect
-    global _background_run_enabled, _background_backend
+    global _background_run_enabled, _background_backend, _standard_guard
+    _standard_guard = None
     try:
         # In Development: cannot start even if an old configuration toggled the flag.
         _background_run_enabled = False
@@ -9145,7 +9515,15 @@ def macro_main():
                             _loot_extra_templates[quality].setdefault(kind, []).append(
                                 load_template(os.path.join(folder, extra_name)))
                         except FileNotFoundError:
-                            pass            # optional alternate loot icon
+                            # Female Serum result art is available only at normal
+                            # quality until independently verified low-quality data.
+                            if kind == "female_serum" and quality == "low":
+                                try:
+                                    _loot_extra_templates[quality].setdefault(kind, []).append(
+                                        load_template(extra_name))
+                                except FileNotFoundError:
+                                    pass
+                            # Other optional alternate icons remain unchanged.
         if LOOT_ENABLED and settings.get("fix_loot"):
             log("Fix loot tracking (Beta) is ON: loot icons are looked for at any size")
         log("Started. Click into Roblox; the routine starts when the mission begins.")
@@ -9161,9 +9539,20 @@ def macro_main():
                     f"to 1080p size (x{1 / _scale:.2f}) to match template images")
 
             global _grid_review
-            if os.environ.get('THEBUMS_GRID114') == '1':
-                from grid114.live import LiveReview
-                _grid_review = LiveReview(log, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logs', 'grid114'))
+            from grid114.session_rates import REWARD_JOURNAL_FAMILIES
+            if settings.get('reward_analytics',False) and settings['family'] in REWARD_JOURNAL_FAMILIES:
+                try:
+                    from grid114.reward_preview import RewardObserver, RewardReader
+                    journal = session_history()
+                    reward_session, reward_family = journal.session_id, journal.family
+                    def persist_reward(mission, values):
+                        journal.record_reward_estimate(reward_session, reward_family, mission, values)
+                    _grid_review = RewardObserver(log, reader_factory=lambda:RewardReader(family=reward_family),
+                                                  on_finish=persist_reward)
+                except Exception as exc:
+                    _grid_review = None
+                    log('Reward Analytics unavailable: '+type(exc).__name__+'; gameplay unchanged')
+            log("Reward Analytics: " + ("enabled" if _grid_review is not None else "disabled or unavailable; enable in Settings > Detection before Start"))
             start_retry_watchdog()
             start_reconnect_watchdog()
             need_start = True
@@ -9183,6 +9572,8 @@ def macro_main():
                     except RetryFound as r:
                         state["retry_processing"] = True
                         mission_t0 = state["mission_t0"]
+                        if mission_t0 is not None and _grid_review is not None:
+                            state['reward_terminal_mission'] = state.get('grid_mission',0)
                         state["mission_t0"] = None     # the mission is over (no rescue needed)
                         mission_len = time.time() - mission_t0 if mission_t0 else None
                         was_rescued, state["rescued"] = state["rescued"], False
@@ -9223,27 +9614,36 @@ def macro_main():
                                 record_result(result, counted=bool(macro_result))
                             if loot_on and not low:
                                 record_loot(loot_found)
-                        if not low and not fast:
-                            notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)   # Discord stats embed (if on)
                         show(retry_title, "Verifying Retry before click...")
+                        reward_context = reward_capture_context()
                         fresh = grab_screen()
                         verified = find_retry(fresh)
                         if (not verified or not _retry_inside_panel(verified[0], fresh)
                                 or abs(verified[0][0] - cx) > 18
                                 or abs(verified[0][1] - cy) > 18):
                             log("Retry button changed/disappeared: click cancelled")
+                            finish_reward_capture()
+                            # Normal mode already recorded the result. Report it without
+                            # attaching an unverified image if Retry vanished.
+                            if not low and not fast:
+                                notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)
                             state["retry_processing"] = False
                             need_start = True
                             after_retry = True
                             continue
                         cx, cy, score, tw, th = verified[0]
                         abs_x, abs_y = frame_to_screen(cx, cy)
+                        submit_reward_capture(reward_context, fresh)
+                        if not low:
+                            finish_reward_capture(fresh)
                         log(f"Clicking verified Retry (score {score:.3f})")
                         click_at(abs_x, abs_y, int(tw * _scale), int(th * _scale))
                         clicked_at = time.time()
                         state["retry_guard_until"] = time.monotonic() + AFTER_CLICK_DELAY + RETRY_GUARD_EXTRA
                         counters()[0]["retries"] += 1
                         push_stats()
+                        if not low and not fast:
+                            notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         if fast:
                             if _result_templates or (loot_on and not low):
                                 show("Retry clicked", "Fast mode: reading the result and loot")
@@ -9255,7 +9655,7 @@ def macro_main():
                                 if loot_on and not low:
                                     record_loot(loot_found)
                             if not low:
-                                notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)
+                                notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         if low:
                             if loot_on:
                                 show("Checking loot", f"Low quality: looking for the loot for "
@@ -9266,7 +9666,8 @@ def macro_main():
                                     q, want_loot=True, want_result=False,
                                     scan_time=LOW_LOOT_SCAN_TIME, retry_anchor=cx)
                                 record_loot(loot_found)
-                            notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)
+                            finish_reward_capture(fresh)  # seal before the Discord worker starts waiting
+                            notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         # the loot scan above counts as part of the hands-off time
                         left = max(0.0, AFTER_CLICK_DELAY - (time.time() - clicked_at))
                         if settings["family"] == "Female Raid":
@@ -9279,6 +9680,7 @@ def macro_main():
                         need_start = True
                         state["retry_processing"] = False
                 except Disconnected as dc:
+                    state.pop('reward_terminal_mission',None)
                     if isinstance(dc, ExtraFailsafe):
                         recovered = extra_failsafe_recover()
                         if not recovered:
@@ -9292,6 +9694,7 @@ def macro_main():
                     after_retry = False
         finally:
             stop_retry_watchdog()
+            state.pop('reward_terminal_mission',None)
             review, _grid_review = _grid_review, None
             if review is not None:
                 review.close()
@@ -10532,6 +10935,42 @@ def analytics_duration(start, end):
         return 'Unknown'
 
 
+def current_compatibility_report():
+    """User support only; no input, capture, settings changes or identifying information."""
+    area = None; dpi = None; awareness = None
+    if IS_WIN:
+        try:
+            area = roblox_area()
+            u = ctypes.windll.user32
+            hwnd = u.FindWindowW(None, "Roblox")
+            if hwnd:
+                fn = u.GetDpiForWindow
+                fn.argtypes = [ctypes.c_void_p]; fn.restype = ctypes.c_uint
+                dpi = int(fn(hwnd)) or None
+        except Exception:
+            pass
+        try:
+            value = ctypes.c_int()
+            if ctypes.windll.shcore.GetProcessDpiAwareness(None, ctypes.byref(value)) == 0:
+                awareness = value.value
+        except Exception:
+            pass
+    return compat.compatibility_report(area, list_monitors(), dpi, awareness)
+
+
+def show_compatibility_report(root):
+    try:
+        info = current_compatibility_report()
+        lines = [f"Roblox client: {info['client_size'] or 'Unavailable'}",
+                 f"Monitors: {info['monitor_count']}",
+                 f"Suggested monitor: {info['suggested_monitor'] or 'Unknown'}",
+                 f"Window DPI: {info['window_dpi'] or 'Unknown'}",
+                 "\n".join(info['warnings']) or 'Geometry checks passed. Gameplay recognition still needs a playtest.']
+        messagebox.showinfo('Compatibility Check', '\n'.join(lines), parent=root)
+    except Exception as exc:
+        messagebox.showerror('Compatibility Check', type(exc).__name__, parent=root)
+
+
 def run_user_diagnostics(root):
     checks=[]
     checks.append(('Roblox window', 'Found' if roblox_area() else 'Not found'))
@@ -10589,6 +11028,10 @@ def export_user_diagnostics(root):
                 monitor=pick_monitor(sct.monitors)
                 checks['monitor_px']=[int(monitor['width']),int(monitor['height'])]
         except Exception:pass
+        try:
+            checks['compatibility'] = current_compatibility_report()
+        except Exception:
+            pass
         if IS_WIN:
             # No usernames or actual paths exported.
             checks['powershell_present']=os.path.isfile(os.path.join(
@@ -10884,6 +11327,8 @@ class App:
         px = max(18, round(20 * max(1.0, self.root.winfo_fpixels("1i") / 96)))
         self.loot_imgs = {name: emoji_icon(f"emoji_{name}.png", px)
                           for name in ("scroll", "vessel", "fragments", "serums")}
+        self.loot_imgs.update({kind: emoji_icon(LOOT_FILES[kind], max(14, px-3))
+                               for kind in FRAGMENT_KINDS + SERUM_KINDS})
         raid = raid_counting()
         top_icons = {"scrolls": "scroll", "vessels": "vessel",
                      "fragments": "fragments", "serums": "serums"}
@@ -10894,7 +11339,7 @@ class App:
             box.grid(row=0, column=col, sticky="ew")
             line = tk.Frame(box, bg=self.CARD)
             line.pack()
-            img = self.loot_imgs.get(top_icons.get(key))
+            img = self.loot_imgs.get(top_icons.get(key, key))
             if img is not None:
                 ic = tk.Label(line, image=img, bg=self.CARD, bd=0)
                 ic.pack(side="left", padx=(0, 5))
@@ -10904,7 +11349,7 @@ class App:
             val.pack(side="left")
             cap = tk.Frame(box, bg=self.CARD)
             cap.pack()
-            if color:
+            if color and img is None:
                 tk.Label(cap, text="\u25cf", font=(App.FONT, 7), fg=color,
                          bg=self.CARD).pack(side="left", padx=(0, 4))
             name = tk.Label(cap, text=caption.upper(), font=(App.FONT, 7, "bold"), fg=self.SUB,
@@ -11082,7 +11527,7 @@ class App:
         upd.bind("<Enter>", lambda _e: upd.configure(fg=self.TEXT))
         upd.bind("<Leave>", lambda _e: upd.configure(fg=self.SUB))
         # Show the installed release immediately beside Updates (not the newest GitHub release).
-        tk.Label(left, text="v1.4.7", font=(App.FONT, 8), fg=self.SUB,
+        tk.Label(left, text=VERSION.rsplit("_", 1)[-1], font=(App.FONT, 8), fg=self.SUB,
                  bg=self.BG).pack(side="left", padx=(7, 0))
 
         self.reset_btn = tk.Label(foot, text="Reset stats", font=(App.FONT, 9),
@@ -11243,6 +11688,14 @@ class App:
             self.show_mini()
         elif kind == "stopping":
             self.hide_mini()
+        elif kind == 'modifier_test_result':
+            _, outcome, started = e
+            page = getattr(self.settings_win, 'rc_cfg_win', None)
+            if page is not None and page.winfo_exists():
+                page.say(outcome, error=not outcome.startswith('Modifier test: verified'), good=outcome.startswith('Modifier test: verified'))
+            # Never cover a newly started raid. Otherwise show the test result.
+            if not started:
+                self.root.deiconify()
         elif kind == "done":
             self.root.after(800,self.maybe_install_update)
             self.reconnect_bar.pack_forget()
@@ -11272,6 +11725,11 @@ class App:
             for key, lbl in self.mini_labels.items():
                 src = self.stat_labels.get(key) or self.loot_labels[key]
                 lbl.configure(text=src.cget("text"))
+        page = self.settings_win
+        if (page is not None and getattr(page, 'cur_tab', None) == 'analytics'
+                and not page._subpages and time.monotonic() >= getattr(self, '_analytics_next_refresh', 0)):
+            self._analytics_next_refresh = time.monotonic() + 5
+            page.refresh_analytics(force=False)
         self.root.after(100, self.pump)
 
     # ----- mini stats bar (instead of the window while the macro runs) -----
@@ -11557,6 +12015,10 @@ class App:
             save_stats()
 
     def on_close(self):
+        # An already-authorized updater must retain its original shutdown path.
+        if (self.settings_win is not None and not _update.get('install_launched')
+                and not self.settings_win.close_subpages()):
+            return
         if _update.get('handoff_pending'):
             _update['handoff_cancel'].set()
             self.update_link.configure(text='Stopping…')
@@ -11579,7 +12041,7 @@ class App:
         if self.geo_job:
             self.root.after_cancel(self.geo_job)
         self.save_window()
-        if self.settings_win is not None:
+        if self.settings_win is not None and not _update.get('install_launched'):
             self.settings_win.close()
         request_stop()
         try:
@@ -11859,9 +12321,32 @@ class SettingsWindow(tk.Frame):
         self.tab_widgets = {}
         self._tab_yview = {}  # scroll positions survive tab navigation
         self._root_wheel_bind = None
+        self._subpages = []
 
         self.wrap_w = 560  # updated from the right-hand content canvas width
         self.build_ui("keys")
+
+    def show_subpage(self, page):
+        if page in self._subpages:
+            if self._subpages[-1] is not page:
+                return  # preserve an active nested editor, including unsaved changes
+        else:
+            self.cancel_capture()
+            self._subpages.append(page)
+        page.place(x=0, y=0, relwidth=1, relheight=1)
+        tk.Frame.tkraise(page)
+
+    def remove_subpage(self, page):
+        if page in self._subpages:
+            self._subpages.remove(page)
+        if self._subpages:
+            tk.Frame.tkraise(self._subpages[-1])
+
+    def close_subpages(self):
+        while self._subpages:
+            if not self._subpages[-1].request_close():
+                return False
+        return True
 
     def activate(self):
         """Resume a hidden Settings page without recreating any Tk widgets."""
@@ -11992,6 +12477,16 @@ class SettingsWindow(tk.Frame):
             self.rewrap(w)
 
     def on_wheel(self, e):
+        if self._subpages:
+            page = self._subpages[-1]
+            # Text widgets have their own class bindings; do not scroll them twice.
+            if isinstance(e.widget, tk.Text):
+                return
+            canvas = getattr(page, 'canvas', None)
+            if canvas is not None:
+                canvas.yview_scroll(-1 if e.delta > 0 else 1, 'units')
+                return 'break'
+            return
         if self.vscroll.winfo_ismapped():
             self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
 
@@ -12097,6 +12592,8 @@ class SettingsWindow(tk.Frame):
         self.flat_button(heading, "Dashboard", self.close).pack(side="right")
 
     def show_tab(self, key):
+        if not self.close_subpages():
+            return
         if key == getattr(self, 'cur_tab', None):
             return  # no redundant redraw when clicking the already selected tab
         self.cancel_capture()
@@ -12663,6 +13160,11 @@ class SettingsWindow(tk.Frame):
                 self.app.root.attributes('-topmost', bool(settings['always_on_top']))
                 apply_opacity(self.app.root)
                 self.app.refresh_labels()
+                try:
+                    from grid114.profile_analytics import profile_signature
+                    state['analytics_preset'] = (selected, profile_signature(settings))
+                except Exception:
+                    state.pop('analytics_preset',None)  # analytics must not affect Apply
                 log(f'Config preset applied: {selected}')
                 self.build_ui('presets')
                 self.refresh_presets(selected)
@@ -12724,6 +13226,7 @@ class SettingsWindow(tk.Frame):
         tk.Label(toolbar, text='Results from recorded events', bg=App.BG, fg=App.SUB,
                  font=(App.FONT, 9)).pack(side='left')
         self.flat_button(toolbar, 'Refresh', self.refresh_analytics).pack(side='right')
+        self.flat_button(toolbar, 'Reset Analytics', self.reset_analytics_view).pack(side='right', padx=(0,6))
         self.analytics_kpis = {}
         metrics = [('sessions', 'SESSIONS', App.ACCENT),
                    ('completed', 'COMPLETED', '#34d399'),
@@ -12762,6 +13265,18 @@ class SettingsWindow(tk.Frame):
                                             font=(App.FONT, 9), anchor='w', justify='left',
                                             wraplength=self.wrap_w)
         self.analytics_last_text.pack(fill='x')
+        self.analytics_rewards = self.card(page, 'SESSION REWARD ESTIMATES (BETA)',
+                                           'Built-in Mission and Raid modes · local journal · not confirmed earnings')
+        self.analytics_rewards_text = tk.Label(self.analytics_rewards, bg=App.CARD, fg=App.TEXT,
+                                               font=(App.FONT, 9), anchor='w', justify='left',
+                                               wraplength=self.wrap_w)
+        self.analytics_rewards_text.pack(fill='x')
+        self.analytics_profiles = self.card(page, 'PROFILE COMPARISON (BETA)',
+                                            'Finished sessions · configuration at Start, not verified game modifiers')
+        self.analytics_profiles_text = tk.Label(self.analytics_profiles, bg=App.CARD, fg=App.TEXT,
+                                                font=(App.FONT, 9), anchor='w', justify='left',
+                                                wraplength=self.wrap_w)
+        self.analytics_profiles_text.pack(fill='x')
         self.analytics_recent = self.card(page, 'RECENT SESSIONS')
         self.analytics_recent_rows = tk.Frame(self.analytics_recent, bg=App.CARD)
         self.analytics_recent_rows.pack(fill='x')
@@ -12874,6 +13389,24 @@ class SettingsWindow(tk.Frame):
                            text=analytics_local_time(row.get('started') or row.get('ended')),
                            fill=App.SUB, font=(App.FONT, 8), tags='analytics_hover')
 
+    def refresh_live_reward_text(self, history):
+        from grid114.session_rates import format_session_rewards, live_reward_view
+        active = running() and history.session_id == getattr(self, '_analytics_reward_session', None)
+        row = live_reward_view(getattr(self, '_analytics_reward_row', None), active=active)
+        text = format_session_rewards(row)
+        if self.analytics_rewards_text.cget('text') != text:
+            self.analytics_rewards_text.configure(text=text)
+
+    def reset_analytics_view(self):
+        if running():
+            messagebox.showwarning('Reset Analytics','Stop the macro before resetting analytics.',parent=self)
+            return
+        if not messagebox.askyesno('Reset Analytics','Start a new analytics history view? Original journal and lifetime loot counters will be preserved.',parent=self):return
+        try:session_history().reset_analytics_view()
+        except OSError as exc:
+            messagebox.showerror('Reset Analytics',str(exc),parent=self);return
+        self.refresh_analytics(force=True)
+
     def refresh_analytics(self, force=True):
         if not hasattr(self, 'analytics_kpis'):
             return
@@ -12885,11 +13418,17 @@ class SettingsWindow(tk.Frame):
             stamp = None
         if (not force and self._analytics_rendered and
                 stamp == getattr(self, '_analytics_stamp', None)):
+            self.refresh_live_reward_text(history)
             return  # avoid rebuilding chart and history rows on ordinary navigation
+        from grid114.session_rates import reward_sessions
         try:
-            data = session_analytics_dataset(history.events())
+            events = history.analytics_events()
         except OSError:
-            data = session_analytics_dataset([])
+            events = []
+        data = session_analytics_dataset(events)
+        reward_data = reward_sessions(events)
+        from grid114.profile_analytics import comparisons, format_comparisons
+        self.analytics_profiles_text.configure(text=format_comparisons(comparisons(events,reward_data)))
         total = data['total']; result_count = data['recorded_results']
         rate = f"{total['completed']/result_count*100:.1f}%" if result_count else '—'
         values = dict(sessions=data['sessions'], rate=rate, **total)
@@ -12899,6 +13438,9 @@ class SettingsWindow(tk.Frame):
         self._analytics_chart_rows = rows[-12:]
         self.draw_analytics_chart()
         last = rows[-1] if rows else None
+        self._analytics_reward_row = reward_data.get(last['id']) if last else None
+        self._analytics_reward_session = last['id'] if last else None
+        self.refresh_live_reward_text(history)
         if last is None:
             self.analytics_last_text.configure(text='No sessions recorded yet.')
         else:
@@ -12929,7 +13471,7 @@ class SettingsWindow(tk.Frame):
         self._analytics_rendered = True
         self.analytics_note.configure(
             text=('Completion rate = completed / (completed + failed). '
-                  'Totals include earlier recorded sessions, even if the last session has 0 results. '
+                  'Totals include recorded sessions since the last analytics reset. '
                   'Only events present in the local journal are counted; '
                   'older/rotated or incomplete records may not appear.'))
         self.after_idle(self.on_size)
@@ -12975,7 +13517,7 @@ class SettingsWindow(tk.Frame):
         ms = self.card(page, "MOVE WHILE SHIFTED",
                        "The direction you move in after shifting (while spamming ability 5). "
                        f"Left holds {KEY_STRAFE.upper()}, Right holds {KEY_STRAFE_D.upper()}, "
-                       "Stand holds nothing.")
+                       "Straight holds W, Stand holds nothing.")
         ms_items = [(o, o, MOVE_SHIFTED_BADGES[o], None) for o in MOVE_SHIFTED_OPTIONS]
         self.move_shifted_dd = ModernDropdown(ms, ms_items, settings["move_shifted"],
                                               self.on_move_shifted_pick)
@@ -13222,7 +13764,7 @@ class SettingsWindow(tk.Frame):
         """Female Raid: where the chests are on the screen (the same two coordinates as
         the Female Raid timings)."""
         if settings["family"] == "Female Raid":
-            card = self.card(parent, "RAID CHESTS", "The left free chest opens automatically before Finish.")
+            card = self.card(parent, "RAID CHESTS", "Open Free Chest in Edit configs controls the left chest (on by default).")
             self.hint(card, "Enable Emperor’s Trove in Edit configs to open the right chest with an Emperor Key.")
             return
         c = self.card(parent, "CHEST LOCATIONS",
@@ -13262,7 +13804,7 @@ class SettingsWindow(tk.Frame):
             clear.bind("<Button-1>", lambda _e, k=key, l=label: self.clear_chest_spot(k, l))
             clear.bind("<Enter>", lambda _e, w=clear: w.configure(fg=App.TEXT))
             clear.bind("<Leave>", lambda _e, w=clear: w.configure(fg=App.SUB))
-        self.hint(c, "Chest 1 is required. Chest 2 can be enabled in Edit configs "
+        self.hint(c, "Chest 1 is required only if Open Free Chest is enabled. Chest 2 can be enabled in Edit configs "
                      "for the selected Raid mode.")
 
     def update_chest_warning(self):
@@ -13273,7 +13815,7 @@ class SettingsWindow(tk.Frame):
         try:
             vx, vy = self.v_chest["chest1"]
             valid, val = parse_spot_text(CONFIG_INDEX[self.chest_family]["chest1"], [vx.get(), vy.get()])
-            if valid and val is not None:
+            if not tv(self.chest_family, "open_free_chest") or (valid and val is not None):
                 lbl.configure(text="")
             else:
                 lbl.configure(text="!")
@@ -13537,6 +14079,7 @@ class SettingsWindow(tk.Frame):
         self.v_auto_monitor = tk.BooleanVar(value=bool(settings.get("auto_monitor", True)))
         self.check(c, "Auto-detect Roblox monitor", self.v_auto_monitor, self.on_auto_monitor_toggle)
         self.hint(c, "The Bums: use the monitor Roblox is on, falling back to the selected monitor.")
+        self.flat_button(c, "Check Compatibility", lambda: show_compatibility_report(self)).pack(anchor="w", pady=(5,0))
         adaptive_row = tk.Frame(c, bg=App.CARD)
         adaptive_row.pack(fill="x", pady=(12, 2))
         self.v_adaptive = tk.BooleanVar(value=bool(settings.get("adaptive_resolution", False)))
@@ -13576,9 +14119,17 @@ class SettingsWindow(tk.Frame):
                      'during Windows testing. Standard Mode remains enabled. '
                      'This switch cannot be turned on in v1.4.')
 
+    def save_reward_analytics(self):
+        settings["reward_analytics"]=bool(self.v_reward_analytics.get())
+        save_stats()
+
     def build_detection(self, page):
         """All image-recognition settings in one place, independent of Roblox window controls."""
         self.build_hybrid_card(page)
+        reward=self.card(page,'REWARD ANALYTICS (BETA)',
+                         'Built-in Mission and Raid modes: optional OpenCV reward estimates in local Session Analytics and Discord (if enabled). Unknown amounts stay ?. Estimates are not confirmed earnings. No extra capture or faster scan rate. Applies next Start.')
+        self.v_reward_analytics=tk.BooleanVar(value=bool(settings.get('reward_analytics',False)))
+        self.check(reward,'Enable reward estimates',self.v_reward_analytics,self.save_reward_analytics)
         # section 4: fix image detection (replace the macro's pictures with your own)
         a = self.card(page, "FIX IMAGE DETECTION",
                       "Detection not working? Replace the macro's pictures with your own screenshots.",
@@ -13778,6 +14329,8 @@ class SettingsWindow(tk.Frame):
         """Hide Settings without destroying tabs or user-entered UI state."""
         if self.app.settings_win is not self:
             return
+        if not self.close_subpages():
+            return False
         failsafe_test_stop()
         self.cancel_capture()
         self.commit()
@@ -13791,6 +14344,7 @@ class SettingsWindow(tk.Frame):
         # restored. Only then unmap it to avoid a momentary blank/expanded UI.
         self.app.leave_settings()
         self.place_forget()
+        return True
 
 
 _spot_picker = {"win": None}   # the open picker overlay (only one at a time)
@@ -13858,7 +14412,47 @@ def pick_screen_spot(owner, prompt, on_pick):
     pk.focus_force()
 
 
-class MacroEditorWindow(tk.Toplevel):
+class SettingsSubpage(tk.Frame):
+    """Embedded editor with independent scrolling and an explicit back route."""
+    def __init__(self, owner):
+        self.settings_page = owner.settings_page if isinstance(owner, SettingsSubpage) else owner
+        super().__init__(self.settings_page.content_host, bg=App.BG)
+        self._close_action = self.destroy
+        self._page_title = tk.StringVar(value="Settings")
+        nav = tk.Frame(self, bg=App.BG)
+        nav.pack(side="top", fill="x", padx=18, pady=(12, 4))
+        self.settings_page.flat_button(nav, "‹ Back", self.request_close).pack(side="left")
+        tk.Label(nav, textvariable=self._page_title, bg=App.BG, fg=App.TEXT,
+                 font=(App.FONT, 12, "bold"), anchor="w", wraplength=440,
+                 justify="left").pack(side="left", fill="x", expand=True, padx=(12, 0))
+
+    def title(self, text):
+        label = text.removeprefix(APP_NAME + " - ")
+        # Capitalize the title only, preserving the displayed family names.
+        self._page_title.set(label[:1].upper() + label[1:])
+
+    def request_close(self):
+        self._close_action()
+        return not self.winfo_exists()
+
+    def deiconify(self):
+        self.settings_page.show_subpage(self)
+
+    def lift(self, aboveThis=None):
+        self.settings_page.show_subpage(self)
+
+    def destroy(self):
+        for name in ('say_job', 'save_job', 'refit_job', 'hl_job'):
+            job = getattr(self, name, None)
+            if job:
+                try:self.after_cancel(job)
+                except tk.TclError:pass
+                setattr(self, name, None)
+        self.settings_page.remove_subpage(self)
+        super().destroy()
+
+
+class MacroEditorWindow(SettingsSubpage):
     """The "+" window: write a macro as a pseudo-script (or record one), check it and save it as a
     .tbmacro file in Documents/thebums Macro/Custom-Macros."""
     # the Syntax box: ("title", text) / ("row", usage, description) / ("code", lines) / ("note", text)
@@ -13951,7 +14545,6 @@ class MacroEditorWindow(tk.Toplevel):
 
     def __init__(self, settings_win, key=None):
         super().__init__(settings_win)
-        prepare_window(self)
         self.sw = settings_win
         self.key = key                          # None = a new macro
         self.orig_file = custom_filename(key) if key else None
@@ -13959,15 +14552,8 @@ class MacroEditorWindow(tk.Toplevel):
         self.rec = None
         self.indicator = None
         self.title(f"{APP_NAME} - edit macro" if key else f"{APP_NAME} - new macro")
-        try:
-            self.iconbitmap(asset_path(ICON_FILE))
-        except (tk.TclError, OSError):
-            pass
         self.configure(bg=App.BG)
-        self.transient(settings_win.winfo_toplevel())
-        self.attributes("-topmost", True)
-        self.minsize(520, 460)
-        self.protocol("WM_DELETE_WINDOW", self.close)
+        self._close_action = self.close
 
         # bottom bar first, so it always stays visible
         bottom = tk.Frame(self, bg=App.BG)
@@ -14076,9 +14662,7 @@ class MacroEditorWindow(tk.Toplevel):
         self.highlight()
         self.update_idletasks()
         x, y = settings_win.winfo_rootx() + 30, settings_win.winfo_rooty() + 30
-        self.geometry(f"600x660+{x}+{y}")
-        style_title_bar(self, App.BG)
-        reveal_window(self)
+        self.deiconify()
         self.lift()
         self.focus_force()
 
@@ -14432,7 +15016,7 @@ class MacroEditorWindow(tk.Toplevel):
         if self.text.edit_modified() and not messagebox.askyesno(
                 "thebums", "Close without saving your changes?", parent=self):
             return
-        fade_close(self)
+        self.destroy()
 
     # ----- checking -----
     def show_errors(self, errors):
@@ -14510,8 +15094,7 @@ class MacroEditorWindow(tk.Toplevel):
             self.rec = None
             self.say(f"Could not start recording: {type(e).__name__}: {e}", error=True)
             return
-        self.withdraw()
-        self.sw.withdraw()                      # nothing of thebums in the way of the game
+        self.sw.app.root.withdraw()  # hide the single application window during recording
         ind = tk.Toplevel(self.sw.app.root)
         self.indicator = ind
         ind.overrideredirect(True)
@@ -14561,7 +15144,7 @@ class MacroEditorWindow(tk.Toplevel):
         if self.indicator is not None:
             self.indicator.destroy()
             self.indicator = None
-        self.sw.deiconify()
+        self.sw.app.root.deiconify()
         self.deiconify()
         self.lift()
         self.focus_force()
@@ -14590,7 +15173,7 @@ class MacroEditorWindow(tk.Toplevel):
                                       lambda: self.note.configure(text=""))
 
 
-class FailsafeConfigWindow(tk.Toplevel):
+class FailsafeConfigWindow(SettingsSubpage):
     """Failsafe > Configure: the look down switch and its time / pixels / step delay, plus a Test
     button (look down + clicking only). Every change is saved right away."""
     FIELDS = (
@@ -14602,21 +15185,13 @@ class FailsafeConfigWindow(tk.Toplevel):
 
     def __init__(self, sw):
         super().__init__(sw)
-        prepare_window(self)
         self.sw = sw
         self.save_job = None
         self.say_job = None
         self.vars = {}
         self.title(f"{APP_NAME} - failsafe look down")
-        try:
-            self.iconbitmap(asset_path(ICON_FILE))
-        except (tk.TclError, OSError):
-            pass
         self.configure(bg=App.BG)
-        self.transient(sw.winfo_toplevel())
-        self.attributes("-topmost", True)
-        self.resizable(False, False)
-        self.protocol("WM_DELETE_WINDOW", self.close)
+        self._close_action = self.close
 
         card = tk.Frame(self, bg=App.CARD, highlightthickness=1, highlightbackground=App.BORDER)
         card.pack(fill="both", expand=True, padx=18, pady=(16, 8))
@@ -14672,9 +15247,7 @@ class FailsafeConfigWindow(tk.Toplevel):
 
         self.update_total()
         self.update_idletasks()
-        self.geometry(f"+{sw.winfo_rootx() + 30}+{sw.winfo_rooty() + 30}")
-        style_title_bar(self, App.BG)
-        reveal_window(self)
+        self.deiconify()
         self.lift()
         self.focus_force()
 
@@ -14737,7 +15310,7 @@ class FailsafeConfigWindow(tk.Toplevel):
         self.destroy()
 
 
-class ReconnectConfigWindow(tk.Toplevel):
+class ReconnectConfigWindow(SettingsSubpage):
     """Recovery > Reconnect > Configure. The Reconnect switch is off by default and can only be
     turned on once every setting below it is filled in (reconnect_missing())."""
     THUMB_W, THUMB_H = 200, 70
@@ -14745,7 +15318,6 @@ class ReconnectConfigWindow(tk.Toplevel):
 
     def __init__(self, sw):
         super().__init__(sw)
-        prepare_window(self)
         self.sw = sw
         self.say_job = None
         self.save_job = None
@@ -14758,16 +15330,8 @@ class ReconnectConfigWindow(tk.Toplevel):
                 v.trace_add("write", lambda *_: self.save_soon())
             self.spot_vars[key] = (vx, vy)
         self.title(f"{APP_NAME} - reconnect")
-        try:
-            self.iconbitmap(asset_path(ICON_FILE))
-        except (tk.TclError, OSError):
-            pass
         self.configure(bg=App.BG)
-        self.transient(sw.winfo_toplevel())
-        self.attributes("-topmost", True)
-        self.resizable(False, True)          # taller / shorter by dragging; the content scrolls
-        self.minsize(300, 260)
-        self.protocol("WM_DELETE_WINDOW", self.close)
+        self._close_action = self.close
 
         # everything scrolls (mouse wheel or the bar) when the window is shorter than its content
         holder = tk.Frame(self, bg=App.BG)
@@ -14782,7 +15346,6 @@ class ReconnectConfigWindow(tk.Toplevel):
                         lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>",
                          lambda e: self.canvas.itemconfigure(self.inner_id, width=e.width))
-        self.bind("<MouseWheel>", self._wheel)
 
         card = tk.Frame(self.inner, bg=App.CARD, highlightthickness=1, highlightbackground=App.BORDER)
         card.pack(fill="both", expand=True, padx=(0, 6))
@@ -14855,6 +15418,7 @@ class ReconnectConfigWindow(tk.Toplevel):
                  font=(App.FONT,8),fg=App.SUB,bg=App.CARD,
                  wraplength=385,justify='left').pack(anchor='w',pady=(6,4))
         self._render_image_mode()
+        self.build_modifier_profiles(f)
         tk.Frame(f,height=1,bg=App.BORDER).pack(fill='x',pady=(12,10))
 
         # setting 1: the Images (the Disconnect Image + the two that gate the clicks)
@@ -14961,9 +15525,7 @@ class ReconnectConfigWindow(tk.Toplevel):
         self.update_idletasks()
         x = sw.winfo_rootx() + 30
         y = max(0, min(sw.winfo_rooty() + 30, self.winfo_screenheight() - self.winfo_reqheight() - 60))
-        self.geometry(f"+{x}+{y}")
-        style_title_bar(self, App.BG)
-        reveal_window(self)
+        self.deiconify()
         self.lift()
         self.focus_force()
 
@@ -15204,6 +15766,59 @@ class ReconnectConfigWindow(tk.Toplevel):
             self.after_cancel(self.save_job)
         self.save_job = self.after(500, self.commit_spots)
 
+    def build_modifier_profiles(self, parent):
+        box=tk.Frame(parent,bg=App.CARD,highlightthickness=1,highlightbackground=App.BORDER)
+        box.pack(fill='x',pady=(10,4))
+        tk.Label(box,text='AUTO EQUIP MODIFIERS',font=(App.FONT,10,'bold'),bg=App.CARD,fg=App.TEXT).pack(anchor='w',padx=8,pady=6)
+        tk.Label(box,text='Optional: after Create Room, before START. Bundled video-calibrated assets. If verification fails, START is blocked.',wraplength=380,justify='left',bg=App.CARD,fg=App.SUB).pack(anchor='w',padx=8)
+        profiles=modifiers.clean_profiles(settings['reconnect'].get('modifier_profiles'))
+        self.modifier_vars={}
+        profile_bar=tk.Frame(box,bg=App.CARD);profile_bar.pack(fill='x',padx=8,pady=(8,2))
+        profile_body=tk.Frame(box,bg=App.CARD);profile_body.pack(fill='x',padx=8,pady=5)
+        profile_frames={}; profile_buttons={}
+        def show_profile(mode):
+            for k, row in profile_frames.items():
+                row.pack_forget()
+                profile_buttons[k].configure(bg=App.ACCENT_BG if k==mode else App.FIELD)
+            profile_frames[mode].pack(fill='x')
+        for mode,title in (('mission','Mission'),('attack','Attack Raid'),('female','Female Raid')):
+            profile_buttons[mode]=self.sw.flat_button(profile_bar,title,lambda m=mode:show_profile(m))
+            profile_buttons[mode].pack(side='left',fill='x',expand=True,padx=(0,4))
+            row=tk.Frame(profile_body,bg=App.CARD);profile_frames[mode]=row
+            enabled=tk.BooleanVar(value=profiles[mode]['enabled'])
+            choices={key:tk.BooleanVar(value=key in profiles[mode]['selected']) for key in modifiers.applicable(mode)}
+            self.modifier_vars[mode]=(enabled,choices)
+            tk.Checkbutton(row,text='Enable '+title+' profile',variable=enabled,command=lambda m=mode:self.save_modifier_profile(m),bg=App.CARD,fg=App.TEXT,selectcolor=App.LOGBG,activebackground=App.CARD,activeforeground=App.TEXT).pack(anchor='w')
+            choices_box=tk.Frame(row,bg=App.CARD);choices_box.pack(fill='x',pady=4)
+            for i,(key,var) in enumerate(choices.items()):
+                tk.Checkbutton(choices_box,text=modifiers.LABELS[key],variable=var,command=lambda m=mode:self.save_modifier_profile(m),bg=App.CARD,fg=App.TEXT,selectcolor=App.LOGBG,activebackground=App.CARD,activeforeground=App.TEXT).grid(row=i//2,column=i%2,sticky='w',padx=(8,12))
+            buttons=tk.Frame(row,bg=App.CARD);buttons.pack(fill='x',pady=5)
+            self.sw.flat_button(buttons,'Test Modifiers Only',lambda m=mode:self.run_modifier_test(m,False)).pack(side='left',padx=(0,6))
+            self.sw.flat_button(buttons,'Test Modifiers & Start',lambda m=mode:self.run_modifier_test(m,True)).pack(side='left')
+        show_profile(reconnect_modifier_mode() or 'mission')
+        tk.Label(box,text='Development test: 1920x1080 Legacy, English UI, maximized window; F7 stops. Profiles off by default.',wraplength=380,justify='left',bg=App.CARD,fg=App.SUB).pack(anchor='w',padx=8,pady=5)
+
+    def run_modifier_test(self, mode, start_after):
+        if running():
+            messagebox.showwarning('Modifier test','Stop the current macro first.',parent=self);return
+        if not messagebox.askyesno('Modifier test', 'Prepare the matching room with LEAVE / MODIFIERS / START. Switch to Roblox within 5 seconds. '+('This test will click START, but will not run combat.' if start_after else 'This test will NOT click START.'),parent=self):return
+        _,choices=self.modifier_vars[mode]
+        try:
+            start_modifier_test(mode,[key for key,var in choices.items() if var.get()],start_after)
+            self.sw.app.root.iconify()  # prevent always-on-top Settings from masking the lobby
+        except image_rc.ReconnectError as exc:messagebox.showerror('Modifier test',str(exc),parent=self)
+
+    def save_modifier_profile(self, mode):
+        enabled, choices=self.modifier_vars[mode]
+        if enabled.get():
+            try:modifier_scroll.MenuVision(os.path.dirname(asset_path('modifiers_video/panel.png')),mode)
+            except image_rc.ReconnectError as exc:
+                enabled.set(False);messagebox.showwarning('Modifiers',str(exc),parent=self)
+        profiles=modifiers.clean_profiles(settings['reconnect'].get('modifier_profiles'))
+        profiles[mode]={'enabled':bool(enabled.get()),'selected':[key for key,var in choices.items() if var.get()]}
+        settings['reconnect']['modifier_profiles']=profiles
+        save_stats()
+
     def commit_spots(self):
         if self.save_job:
             try:
@@ -15242,19 +15857,14 @@ class ReconnectConfigWindow(tk.Toplevel):
         self.destroy()
 
 
-class BuiltInMacroCommandsWindow(tk.Toplevel):
+class BuiltInMacroCommandsWindow(SettingsSubpage):
     """Editable commands for each built-in mode. Defaults are not written until Save."""
 
     def __init__(self, settings_win, family):
         super().__init__(settings_win)
-        prepare_window(self)
         self.sw = settings_win
         self.family = family
         self.configure(bg=App.BG)
-        self.geometry(f"720x660+{settings_win.winfo_rootx()+35}+{settings_win.winfo_rooty()+30}")
-        self.minsize(580, 430)
-        self.transient(settings_win.winfo_toplevel())
-        self.attributes("-topmost", True)
         self.title(f"{APP_NAME} - Edit Macro Commands")
         self.header = tk.Label(self, text="", bg=App.BG, fg=App.TEXT,
                                font=(App.FONT, 13, "bold"), anchor="w")
@@ -15284,10 +15894,15 @@ class BuiltInMacroCommandsWindow(tk.Toplevel):
         self.status = tk.Label(self, text="", font=(App.FONT, 9), fg=App.SUB,
                                bg=App.BG, anchor="w", justify="left")
         self.status.pack(fill="x", padx=18, pady=(0, 14))
-        self.protocol("WM_DELETE_WINDOW", lambda: fade_close(self))
+        self._close_action = self.close
         self.set_family(family)
-        style_title_bar(self, App.BG)
-        reveal_window(self)
+        self.deiconify()
+
+    def close(self):
+        if self.text.edit_modified() and not messagebox.askyesno(
+                "Discard unsaved edits?", "Close without saving command changes?", parent=self):
+            return
+        self.destroy()
 
     def set_family(self, family):
         if family not in FAMILIES:
@@ -15364,7 +15979,7 @@ class BuiltInMacroCommandsWindow(tk.Toplevel):
             self.command_guide = GuideWindow(self, "__custom_macro__")
 
 
-class ConfigEditorWindow(tk.Toplevel):
+class ConfigEditorWindow(SettingsSubpage):
     """Edit only the selected built-in macro and its relevant shared controls.
 
     Values are saved atomically in config.json under the original per-family
@@ -15373,7 +15988,6 @@ class ConfigEditorWindow(tk.Toplevel):
 
     def __init__(self, settings_win):
         super().__init__(settings_win)
-        prepare_window(self)
         self.sw = settings_win
         selected = settings_win.v_family.get()
         self.family = selected if selected in FAMILIES else settings["family"]
@@ -15384,15 +15998,8 @@ class ConfigEditorWindow(tk.Toplevel):
         self.save_job = None
         self.say_job = None
         self.title(f"{APP_NAME} - edit configs - {FAMILY_LABELS.get(self.family, self.family)}")
-        try:
-            self.iconbitmap(asset_path(ICON_FILE))
-        except (tk.TclError, OSError):
-            pass
         self.configure(bg=App.BG)
-        self.transient(settings_win.winfo_toplevel())
-        self.attributes("-topmost", True)
-        self.minsize(480, 380)
-        self.protocol("WM_DELETE_WINDOW", self.close)
+        self._close_action = self.close
 
         # bottom bar first, so it always stays visible
         bottom = tk.Frame(self, bg=App.BG)
@@ -15426,14 +16033,11 @@ class ConfigEditorWindow(tk.Toplevel):
                         lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>",
                          lambda e: self.canvas.itemconfigure(self.inner_id, width=e.width))
-        self.bind("<MouseWheel>", self._wheel)
 
         self.build_rows()
         self.update_idletasks()
         x, y = settings_win.winfo_rootx() + 30, settings_win.winfo_rooty() + 30
-        self.geometry(f"520x640+{x}+{y}")
-        style_title_bar(self, App.BG)
-        reveal_window(self)
+        self.deiconify()
         self.lift()
         self.focus_force()
 
@@ -15732,10 +16336,10 @@ class ConfigEditorWindow(tk.Toplevel):
 
     def close(self):
         self.commit()
-        fade_close(self)
+        self.destroy()
 
 
-class GuideWindow(tk.Toplevel):
+class GuideWindow(SettingsSubpage):
     """Guide: shows guides/build_<name>.txt of the picked config (Blood Awakening -> build_blood.md,
     see GUIDE_NAMES). No tabs, just the one page.
     Markdown: # headings, **bold**, *italic*, `code`, ``` blocks, - / 1. lists, > quotes, ---, [links](url),
@@ -15744,19 +16348,11 @@ class GuideWindow(tk.Toplevel):
 
     def __init__(self, settings_win, family):
         super().__init__(settings_win)
-        prepare_window(self)
         self.sw = settings_win
         self.family = family
         self.title(f"{APP_NAME} - guide - {FAMILY_LABELS.get(family, family)}")
-        try:
-            self.iconbitmap(asset_path(ICON_FILE))
-        except (tk.TclError, OSError):
-            pass
         self.configure(bg=App.BG)
-        self.transient(settings_win.winfo_toplevel())
-        self.attributes("-topmost", True)
-        self.minsize(460, 400)
-        self.protocol("WM_DELETE_WINDOW", lambda: fade_close(self))
+        self._close_action = self.destroy
 
         wrap = tk.Frame(self, bg=App.CARD, highlightbackground=App.BORDER,
                         highlightthickness=App.CARD_BW)
@@ -15777,12 +16373,9 @@ class GuideWindow(tk.Toplevel):
         self.refit_job = None
         self.text.bind("<Configure>", lambda _e: self.on_resize(), add="+")
         self.text.bind("<Key>", lambda e: "break" if e.state & 4 == 0 else None)   # read-only
-        self.bind("<MouseWheel>", lambda e: self.text.yview_scroll(-1 if e.delta > 0 else 1, "units"))
 
-        self.geometry(f"560x640+{settings_win.winfo_rootx() + 40}+{settings_win.winfo_rooty() + 40}")
         self.load()
-        style_title_bar(self, App.BG)
-        reveal_window(self)
+        self.deiconify()
         self.lift()
         self.focus_force()
 
@@ -16233,7 +16826,7 @@ def asset_test_scan(screen, entries, scale):
     return out
 
 
-class AssetOverrideWindow(tk.Toplevel):
+class AssetOverrideWindow(SettingsSubpage):
     """Every picture the macro looks for, with a thumbnail and a Change button. A picture chosen
     here is saved into asset_override with the right name, so the macro uses it instead of the
     built-in one (see load_template)."""
@@ -16241,7 +16834,6 @@ class AssetOverrideWindow(tk.Toplevel):
 
     def __init__(self, settings_win):
         super().__init__(settings_win)
-        prepare_window(self)
         self.sw = settings_win
         self.thumbs = []                  # keep the PhotoImages alive
         self.testing = False              # the Test button: look for the pictures on screen, live
@@ -16252,14 +16844,7 @@ class AssetOverrideWindow(tk.Toplevel):
         self.test_job = None
         self.indicators = {}              # file name -> the little "Seen / Not seen" label
         self.title(f"{APP_NAME} - fix image detection")
-        try:
-            self.iconbitmap(asset_path(ICON_FILE))
-        except (tk.TclError, OSError):
-            pass
         self.configure(bg=App.BG)
-        self.transient(settings_win.winfo_toplevel())
-        self.attributes("-topmost", True)
-        self.minsize(480, 320)
 
         # bottom bar first, so it always stays visible
         bottom = tk.Frame(self, bg=App.BG)
@@ -16303,15 +16888,12 @@ class AssetOverrideWindow(tk.Toplevel):
                         lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>",
                          lambda e: self.canvas.itemconfigure(self.inner_id, width=e.width))
-        self.bind("<MouseWheel>", self._wheel)
 
         self.refresh()
         self.update_idletasks()
         x, y = settings_win.winfo_rootx() + 30, settings_win.winfo_rooty() + 30
-        self.geometry(f"560x560+{x}+{y}")
-        style_title_bar(self, App.BG)
-        self.protocol("WM_DELETE_WINDOW", lambda: fade_close(self))
-        reveal_window(self)
+        self._close_action = self.destroy
+        self.deiconify()
         self.lift()
         self.focus_force()
 

@@ -21,22 +21,24 @@ def number_patch(tile):
     return cv2.resize(gray, (32, 18), interpolation=cv2.INTER_AREA)
 
 
-def number(tile, bank):
+def number(tile, bank, *, distance=None):
     h, w = tile.shape[:2]
-    primary, _ = review(tile[round(.67*h):, round(.45*w):-2], bank)
+    primary, _ = review(tile[round(.67*h):, round(.45*w):-2], bank, distance=distance)
     patch = number_patch(tile)
     if patch.std() < 6:
         return None
     scores = sorted(((max(float(cv2.matchTemplate(patch, ref, cv2.TM_CCOEFF_NORMED)[0, 0])
                           for ref in REFERENCES[k]), int(k[1:]))
                      for k in REFERENCES.files if k[0] == 'n' and k[1:].isdigit()), reverse=True)
-    match = scores[0][1] if scores[0][0] >= .85 and scores[0][0]-scores[1][0] >= .07 else None
+    # Slightly lower the patch threshold: the red-bordered Mythic Perk tile
+    # remains visually distinct, but its quantity patch can be a little blurrier.
+    match = scores[0][1] if scores[0][0] >= .83 and scores[0][0]-scores[1][0] >= .07 else None
     if primary is not None and match is not None and primary != match:
         return None
     return primary if primary is not None else match
 
 
-def read_perks(frame, rows, bank):
+def read_perks(frame, rows, bank, number_reader=None):
     slots = {label: [] for label in LABELS}
     for row in rows:
         for x, y, w, h in row:
@@ -51,6 +53,6 @@ def read_perks(frame, rows, bank):
                            for ref in REFERENCES['negatives'])
             if score - negative < .08:
                 continue
-            quantity = number(tile, bank)
+            quantity = number(tile, bank) if number_reader is None else number_reader(tile)
             slots[label].append((x // 8, y // 8, quantity))
     return {k: tuple(v) for k, v in slots.items() if v and all(s[2] is not None for s in v)}

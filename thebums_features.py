@@ -6,6 +6,7 @@ Full developer tuning tools are not included in the main GUI.
 from __future__ import annotations
 
 import copy
+from collections import deque
 import datetime as dt
 import json
 import os
@@ -122,6 +123,22 @@ class SessionHistory:
                 continue
             if isinstance(v,(int,float,bool,str)) and len(str(v))<150:
                 payload[k]=v
+        self._append_payload(payload)
+
+    def record_reward_estimate(self, session, family, mission, values):
+        # Explicit captured identity: a delayed observer cannot credit a newer session.
+        from grid114.session_rates import clean_values, REWARD_JOURNAL_FAMILIES
+        if (not isinstance(session, str) or not session or not isinstance(family, str)
+                or family not in REWARD_JOURNAL_FAMILIES or type(mission) is not int or mission <= 0):
+            return
+        payload = {'time':dt.datetime.now(dt.timezone.utc).isoformat(),
+                   'kind':'reward_estimate','session':session,'family':family,'mission':mission}
+        amounts=clean_values(values)
+        if family != 'Female Raid':amounts.pop('female_serum',None)
+        payload.update(amounts)
+        self._append_payload(payload)
+
+    def _append_payload(self, payload):
         with self.lock:
             self.path.parent.mkdir(parents=True,exist_ok=True)
             if self.path.exists() and self.path.stat().st_size>5_000_000:
@@ -131,27 +148,57 @@ class SessionHistory:
             with self.path.open('a',encoding='utf-8') as f:
                 f.write(json.dumps(payload,ensure_ascii=False)+'\n')
 
-    def begin(self,family):
+    def begin(self,family,profile=None):
         self.session_id=uuid.uuid4().hex[:16]
         self.family=family
-        self.record('session_started')
+        profile=profile if isinstance(profile,dict) else {}
+        allowed=('analytics_enabled','profile_signature','preset_name','configured_modifiers')
+        self.record('session_started',**{k:profile[k] for k in allowed if k in profile})
         return self.session_id
 
     def end(self,status):
         self.record('session_finished',status=status)
 
     def events(self,limit=20000):
-        records=[]
+        if type(limit) is not int or limit <= 0:
+            return []
+        records=deque(maxlen=limit)
         with self.lock:
+            # A rotation can occur in the middle of an active session. Read
+            # the retained predecessor first; no migration or new disk writes.
+            for path in (self.path.with_suffix('.old.jsonl'), self.path):
+                try:
+                    with path.open(encoding='utf-8',errors='replace') as f:
+                        for line in f:
+                            try:
+                                row=json.loads(line)
+                                if isinstance(row,dict):records.append(row)
+                            except (ValueError,TypeError):pass
+                except OSError:pass
+        return list(records)
+
+    def reset_analytics_view(self):
+        # Non-destructive persistent view cutoff. Do not remove original evidence.
+        with self.lock:
+            _atomic_json(self.path.with_name('analytics_view.json'),{'since':dt.datetime.now(dt.timezone.utc).isoformat()})
+
+    def analytics_events(self):
+        with self.lock:
+            events=self.events()
+            view=_read_json(self.path.with_name('analytics_view.json'),{})
+            since=view.get('since') if isinstance(view,dict) else None
+        if not isinstance(since,str):return events
+        try:cutoff=dt.datetime.fromisoformat(since)
+        except ValueError:return events
+        if cutoff.tzinfo is None:return events
+        sessions=set()
+        for e in events:
+            if e.get('kind')!='session_started':continue
             try:
-                with self.path.open(encoding='utf-8') as f:
-                    for line in f:
-                        try:
-                            row=json.loads(line)
-                            if isinstance(row,dict):records.append(row)
-                        except (ValueError,TypeError):pass
-            except OSError:pass
-        return records[-limit:]
+                start=dt.datetime.fromisoformat(e.get('time',''))
+                if start.tzinfo and start>=cutoff:sessions.add(e.get('session'))
+            except (ValueError,TypeError):continue
+        return [e for e in events if e.get('session') in sessions and e.get('session') is not None]
 
     def summary(self):
         events=self.events()
