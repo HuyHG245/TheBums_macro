@@ -4,15 +4,7 @@
 
 The Bums Macro is an independent keyboard/mouse automation application for Roblox: Attack on Titan Revolution. It is not affiliated with Roblox or the game. Use it in accordance with applicable game rules.
 
-> **Status:** v1.5.0 development candidate, not a verified production release. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
-
-## v1.5.0 — known limitations
-
-- **Auto Modifier is not working reliably in Windows/Roblox.** Leave Auto Equip Modifiers disabled if it interferes with recovery; manually select modifiers when needed. Verification continues to block START when enabled and unresolved.
-- Image Reconnect retries unconfirmed steps; the 0.5-second pointer-settle delay and 30-second Leave fallback still require live verification.
-- Reward Analytics (Gold, Gem, Perks and Female Serum) is optional and beta. Unknown quantities remain `?`; the latest Gold fallback was checked against Mission #84, not an independent benchmark.
-- Open Free Chest defaults to enabled per built-in Raid; Blood Awakening defaults to Dash then Skill 5 Shift; Straight holds W. Details uses bundled loot artwork, not the requested replacement Discord CDN icons.
-- Source-only publication: the latest candidate passed 119 focused offline regression tests as previously recorded. No validated Windows EXE, updater end-to-end test, or new AI model is included. Private desktop fixtures and local test artifacts remain outside the public repository.
+> **Status:** v1.5.1 source release; Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
 
 ## Unified Settings & Modifier Refinement — DEVELOPMENT TEST ONLY
 
@@ -22,9 +14,15 @@ The seven configuration editors (Reconnect, Failsafe, Edit Configs, built-in com
 
 The supplied Mission/Attack/Female menu recording revealed a scrollable list. This candidate bundles tight UI-only label and checkbox templates and uses a bounded, verified scroll routine shared by Reconnect and two isolated test buttons. See `guides/modifiers.txt`. Legacy 1920x1080, maximized English Roblox only; unsupported geometry/focus/unknown state blocks START. Time Trial ON, live Windows input and other screen sizes remain unverified. Profiles default OFF. Remove development test buttons before release.
 
-## Quick start — TheBumsMacro_v1.5.0 source
+## v1.5.1 changes
 
-**v1.5.0 candidate:** Optional user-facing OpenCV Reward Analytics estimates, using existing glyph/panel/icon assets. No PyTorch requirement for this path; no new capture, scan acceleration or synchronous reward processing. Gem is enabled for the user-confirmed blue crystal; estimates are explicitly not confirmed totals and may be missing or incorrect. See guides/reward_analytics.txt. Independent label/quantity benchmark and Windows test remain pending.
+- Female Raid after Shift: priority Heatwave (4) → Skill 3 → Seismic Shock (5); unchanged 40-second Heatwave lock. Buff before Shift uses the real-cooldown detector; Black Flare is the entry marker with buffs on or off.
+- Image Recognition is the default reconnect method. Shared UI templates from the supplied samples are included in every source distribution/build, and image mode requires no user screenshots or coordinate setup. Public/Gamepass modes do not require a PS Code; PS Code mode requires the user's own code. Reconnect remains opt-in. Previously calibrated Legacy setups and explicit method choices are preserved; unused legacy defaults migrate to Image Recognition. Shiki/custom routes not supported by Image Recognition can still use Legacy.
+- Unicode-safe template loading, compact-resolution detection and anchored Roblox VN popup handling. Known issues: Auto Modifier is not stable; keep profiles off unless testing. Reward Analytics remains beta; exact Discord UI icons are not yet bundled. Windows click reliability and updater/EXE validation remain pending.
+
+## Quick start — TheBumsMacro_v1.5.1 source
+
+**v1.5.0 candidate:** Optional user-facing OpenCV Reward Analytics estimates, using existing glyph/panel/icon assets. No PyTorch requirement for this path; no new capture, scan acceleration or synchronous reward processing. Gem disabled pending positive label evidence; estimates are explicitly not confirmed totals. See guides/reward_analytics.txt. Independent label/quantity benchmark and Windows test remain pending.
 
 **v1.4.9 candidate:** Optional pre-START modifier profiles (Mission/Attack/Female), image and coordinate Reconnect integration. No blind toggles: requires locally calibrated images, off by default. See guides/modifiers.txt. No real menu calibration or Windows playtest is claimed.
 

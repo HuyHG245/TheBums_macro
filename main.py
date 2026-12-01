@@ -198,7 +198,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.5.0"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.5.1"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -784,6 +784,8 @@ _female_keys = {f[0] for f in _female_chest_fields}
 CONFIG_FIELDS["Female Raid"] = [f for f in (_female_chest_fields + [
     f for f in CONFIG_FIELDS[ATTACK_BLOOD_KEY] if f[0] not in _female_keys
 ]) if f[0] not in ("skill1_interval", "skill5_interval")]
+CONFIG_FIELDS["Female Raid"].insert(0, _f("buff_before_shift", "Buff before Shift", "bool", False, 0, 1,
+    "Opening", "Optional Black Flare (1) -> confirmed cooldown -> Founder's Order (2) -> confirmed cooldown -> Shift (5)."))
 # Female: Skill 1 disabled; Skills 3/5 use visual readiness, not fixed timers.
 # Female Heatwave: verified cooldown -> 40s monotonic lock -> visual Ready retry.
 CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.items()}
@@ -799,7 +801,7 @@ CONFIG_INFO = {
     "Universal": "Used while the Universal abilities are selected.",
     OUTSKIRTS_FRITZ_KEY: "Fritz skills with Universal movement. Extra Skill 3 animation wait is editable here.",
     "Blood Awakening": "Used while the Blood Awakening abilities are selected.",
-    "Female Raid": "Acoustic Shells HUD -> immediate Skill 5 Shift -> Colossal combat. Chest locations are set in Settings > Macros.",
+    "Female Raid": "Black Flare -> immediate Shift, or optional Buff before Shift (Black Flare / Founder's Order). Chest locations: Settings > Macros.",
     "Attack Titan Raid": "Attack Titan Raid Fritz (Not Recommended). Colossal chest spots are set in Settings > Macros.",
     ATTACK_BLOOD_KEY: "Acoustic Shells (Skill 2), wait 1.5 seconds, Shift (Skill 5), and Colossal combat.",
 }
@@ -1233,7 +1235,7 @@ RECONNECT_CLICK_DELAY_RANGE = (0.0, 60.0)    # what the Click delay boxes accept
 RECONNECT_PLAY_DELAY = 0.5                   # the wait between Create and Play (default; tweakable like the click delay)
 RECONNECT_PLAY_KEYS = ("m_play", "r_play")   # the Play spots of the Missions / Raids tab (they use that wait)
 DEFAULT_RECONNECT = {"enabled": False, "spots": {}, "click_delay": RECONNECT_CLICK_DELAY,
-                     "play_delay": RECONNECT_PLAY_DELAY, "method": "coordinates",
+                     "play_delay": RECONNECT_PLAY_DELAY, "method": "image", "method_selected": False,
                      "server_mode": "public", "ps_code": ""}   # Recovery > Reconnect > Configure: off until it is set up
 RECONNECT_FIRST_DELAY = 2.0                  # the first click happens this long after the Select picture is seen
 # Level 2 uses 2 x the active mission/raid deadline; no fixed rescue timer.
@@ -1277,7 +1279,7 @@ settings = {
     "timings": {},          # Edit configs: {section: {key: value}} - only what the user changed
     "failsafe": dict(DEFAULT_FAILSAFE),     # stuck-mission rescue: time before it triggers + click spot
     "reconnect": {"enabled": False, "spots": {}, "click_delay": RECONNECT_CLICK_DELAY,
-                  "play_delay": RECONNECT_PLAY_DELAY, "method": "coordinates",
+                  "play_delay": RECONNECT_PLAY_DELAY, "method": "image", "method_selected": False,
                   "server_mode": "public", "ps_code": ""},   # Recovery tab (off by default)
     "retry_scale": None,    # template size that last found the retry button on a non-1080p screen
                             # (None = not found yet). Tried first; updated when another size matches
@@ -1390,8 +1392,8 @@ def load_settings(saved):
     if isinstance(rc, dict):
         if 'modifier_profiles' in rc:
             settings['reconnect']['modifier_profiles'] = modifiers.clean_profiles(rc['modifier_profiles'])
-        if rc.get('method') in ('coordinates','image'):
-            settings['reconnect']['method'] = rc['method']
+        settings['reconnect']['method'] = restored_reconnect_method(rc)
+        settings['reconnect']['method_selected'] = rc.get('method_selected') is True
         if rc.get('server_mode') in ('public','ps_code','gamepass'):
             settings['reconnect']['server_mode'] = rc['server_mode']
         if isinstance(rc.get('ps_code'), str) and len(rc['ps_code']) <= 128:
@@ -1532,32 +1534,42 @@ def reconnect_macro_tab():
     return "Raids" if family_is_raid(settings["family"]) else "Missions"
 
 
+def image_reconnect_supported():
+    return settings['family'] in ('Universal', 'Blood Awakening', OUTSKIRTS_FRITZ_KEY, *COLOSSAL_RAIDS)
+
+
+def restored_reconnect_method(saved):
+    """Migrate only unused legacy defaults; preserve explicit choices and saved calibration."""
+    method = saved.get('method')
+    if method == 'image':
+        return 'image'
+    if method == 'coordinates' or method is None:
+        spots = saved.get('spots')
+        calibrated = isinstance(spots, dict) and any(v is not None for v in spots.values())
+        if (saved.get('method_selected') is True or calibrated or
+                saved.get('enabled') is True or
+                any(override_path(name) for name in RECONNECT_ALL_IMAGES.values())):
+            return 'coordinates'
+    return 'image'
+
+
+def image_reconnect_folder():
+    """Use a single complete packaged bank, independent of personal overrides."""
+    return os.path.join(getattr(sys, '_MEIPASS', app_dir()), IMAGE_FOLDER)
+
+
 def reconnect_missing():
-    """What Reconnect still needs before it can be turned on (a list of names, empty = ready).
-    Every required setting of the Reconnect window is checked here: the Disconnect Image, the Select
-    and Play pictures and all 8 coordinates of the tab (Missions or Raids) of the macro that is selected - the 4 shared ones
-    plus that tab's own 4."""
+    """Validate the active method only; image mode never needs coordinate calibration."""
     missing = []
     if settings['reconnect'].get('method') == 'image':
-        if settings['family'] not in ('Universal', 'Blood Awakening', OUTSKIRTS_FRITZ_KEY, *COLOSSAL_RAIDS):
-            missing.append('Image Reconnect supports Outskirts, Attack Titan and Female Titan macros only')
+        if not image_reconnect_supported():
+            missing.append('Image Reconnect supports Outskirts, Attack Titan and Female Titan macros only; choose Coordinate Recognition for other macros')
         mode = settings['reconnect'].get('server_mode', 'public')
         if mode not in ('public', 'ps_code', 'gamepass'):
             missing.append('Server Mode')
         if mode == 'ps_code' and not settings['reconnect'].get('ps_code', '').strip():
             missing.append('Private Server Code')
-        for filename in ('rc_reconnect.png', 'rc_slot_a.png', 'rc_select.png',
-                         'rc_codes.png', 'rc_play_small.png', 'rc_ps_input.png',
-                         'rc_generate.png', 'rc_lobby.png', 'rc_play_large.png',
-                         'rc_missions.png', 'rc_outskirts.png', 'rc_create.png',
-                         'rc_start.png', 'rc_outskirts_selected.png'):
-            if not os.path.isfile(asset_path(filename)):
-                missing.append(filename)
-        if settings['family'] in COLOSSAL_RAIDS:
-            for name in image_rc.RAID_ASSETS:
-                filename = 'rc_'+name+'.png'
-                if not os.path.isfile(asset_path(filename)):
-                    missing.append(filename)
+        missing.extend(image_rc.missing_shared_templates(image_reconnect_folder(), raid=settings['family'] in COLOSSAL_RAIDS))
         return missing
     if not override_path(RECONNECT_IMAGE_FILE):
         missing.append("Disconnect Image")
@@ -2291,8 +2303,12 @@ def _run_builtin_native(name):
         if family in (ATTACK_BLOOD_KEY, "Female Raid"):
             raid_phase(3, "Colossal Shift", "Skill 5 until Colossal HUD confirms form")
             detector = ColossalHUD(_raid_templates, tv(family, "heatwave_threshold"))
-            first_frame = blood_shift_until_confirmed(detector)
-            raid_phase(3, "Colossal Titan", "Heatwave + independent Skills 5, 3, 1")
+            if family == "Female Raid" and female_buff_enabled():
+                female_buff_before_shift()
+                first_frame = blood_shift_until_confirmed(detector, _female_buff_hud)
+            else:
+                first_frame = blood_shift_until_confirmed(detector)
+            raid_phase(3, "Colossal Titan", "Heatwave > Skill 3 > Seismic Shock" if family == "Female Raid" else "Heatwave + independent Skills 5, 3, 1")
             blood_colossal_priority(detector, first_frame)
         else:
             raid_phase(3, "Colossal Shift", "Skill 5 until Heatwave confirms Colossal")
@@ -5590,7 +5606,7 @@ def load_template(filename):
             return img
         log(f"asset_override: could not read {filename} - using the built-in picture")
     path = asset_path(filename)
-    img = cv2.imread(path, cv2.IMREAD_COLOR)
+    img = _read_image(path)
     if img is None:
         raise FileNotFoundError(f"Could not load template image: {path}")
     return img
@@ -5727,7 +5743,13 @@ def relax(threshold):
 def find_template(screen_bgr, template, threshold, scales=None):
     best = best_match(screen_bgr, template, scales)
     if best and best[2] >= relax(threshold):
-        return best
+        if threshold<.90 or not compat.compact_capture(_scale) or best[2]>=threshold:
+            return best
+    if compat.compact_capture(_scale):
+        compact=compat.compact_match(screen_bgr,template,_scale,threshold=threshold,
+            sizes=tuple(scales) if scales else (1.,.9,1.1,.8,1.2,.7,1.3,1.4))
+        if compact is not None:return compact
+    if best and best[2]>=relax(threshold):return best
     return None
 
 
@@ -6630,6 +6652,8 @@ def make_modifier_runner(matcher, mode, profile, capture, convert, check, progre
         if not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: focus or pointer changed')
     def safe_click(hit):
         x,y=convert(hit.x,hit.y);move_safe(x,y);check()
+        time.sleep(.05);pydirectinput.moveRel(1,0);time.sleep(.05)
+        foreground()
         if convert(hit.x,hit.y)!=(x,y) or not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: target changed before click')
         if pydirectinput.click() is False:
             raise image_rc.ReconnectError('Modifiers: click rejected')
@@ -6690,7 +6714,7 @@ def start_modifier_test(mode, selected, start_after=False):
                         check();geometry();return cv2.cvtColor(np.array(sct.grab(mon)),cv2.COLOR_BGRA2BGR)
                     def convert(x,y):
                         geometry();return mon['left']+int(x),mon['top']+int(y)
-                    matcher=image_rc.ImageMatcher(os.path.dirname(asset_path('rc_start.png')))
+                    matcher=image_rc.ImageMatcher(image_reconnect_folder())
                     runner=make_modifier_runner(matcher,mode,profile,capture,convert,check,lambda msg:log('Modifier test: '+msg))
                     runner.run()
                     if start_after:runner.start();started=True
@@ -6733,7 +6757,7 @@ def reconnect_clicks():
         if key in RECONNECT_PLAY_KEYS and profile_at_start:
             mode, profile = profile_at_start
             try:
-                matcher = image_rc.ImageMatcher(os.path.join(getattr(sys,'_MEIPASS',app_dir()), 'image'))
+                matcher = image_rc.ImageMatcher(image_reconnect_folder())
                 restore_reconnect_modifiers(matcher,mode,profile)
                 tick(scan_retry=False)
                 frame=grab_screen(); marker='start' if mode=='mission' else 'raid_start'
@@ -6870,12 +6894,40 @@ def image_reconnect_rejoin(reason):
     state['retry_processing'] = False
     release_all_keys()
     profile = active_modifier_profile() if settings["reconnect"].get("modifier_profiles") else None
-    matcher = image_rc.ImageMatcher(
-        os.path.join(getattr(sys,'_MEIPASS',app_dir()), 'image')
-        if getattr(sys,'frozen',False) else os.path.join(app_dir(),'image'),
-        advisor=get_hybrid_advisor())
+    matcher = image_rc.ImageMatcher(image_reconnect_folder(), advisor=get_hybrid_advisor())
+    matcher.native_scale = lambda: _scale
+    from thebums_vn_popup import locate as vn_popup_locate
+    popup_folder = image_reconnect_folder()
     def capture():
-        return grab_screen()
+        frame = grab_screen()
+        if not IS_WIN or _background_run_enabled:
+            return frame
+        for _ in range(3):
+            hit = vn_popup_locate(frame,popup_folder)
+            if hit is None:return frame
+            check()
+            px,py=frame_to_screen(*hit[:2])
+            pydirectinput.moveTo(px,py)
+            time.sleep(.5)
+            if state.get('quit'):raise SystemExit
+            if state.get('paused'):raise image_rc.ReconnectError('VN popup: paused')
+            fresh=grab_screen()
+            current=vn_popup_locate(fresh,popup_folder)
+            if current is None:return fresh
+            if max(abs(current[0]-hit[0]),abs(current[1]-hit[1]))>8:
+                frame=fresh
+                continue
+            if frame_to_screen(*current[:2])!=(px,py) or not chest_pointer_safe(px,py):
+                raise image_rc.ReconnectError('VN popup: focus or geometry changed')
+            if pydirectinput.click() is False:
+                raise image_rc.ReconnectError('VN popup: click rejected')
+            log('Image Reconnect: clicked verified Roblox - VN close; awaiting disappearance')
+            for _ in range(5):
+                check();time.sleep(.10)
+            frame=grab_screen()
+        if vn_popup_locate(frame,popup_folder):
+            raise image_rc.ReconnectError('Roblox - VN popup still present')
+        return frame
     def check():
         tick(scan_retry=False) # handles Pause/Stop; Retry watchdog is disabled while reconnecting
     def disconnect(frame):
@@ -6908,14 +6960,12 @@ def image_reconnect_rejoin(reason):
             if pydirectinput.click() is False:
                 raise image_rc.ReconnectError('Modifiers: START click rejected')
             return
-        if pydirectinput.moveTo(px,py) is False:
-            raise image_rc.ReconnectError('Reconnect pointer move rejected')
-        time.sleep(RECONNECT_MOVE_SETTLE_DELAY)
-        check()
-        if IS_WIN and not _background_run_enabled and not chest_pointer_safe(px,py):
-            raise image_rc.ReconnectError('Reconnect pointer or Roblox foreground changed')
-        if pydirectinput.click() is False:
-            raise image_rc.ReconnectError('Reconnect click rejected')
+        # Restore established v1.4.6 move -> nudge -> click sequence for
+        # ordinary navigation, including the VIP/PS input field. The existing
+        # foreground input proxy still protects against foreign-window clicks.
+        if state.get('quit'):raise SystemExit
+        if state.get('paused'):raise image_rc.ReconnectError('Paused before reconnect navigation click')
+        click_middle(px,py)
         log('Image Reconnect: click dispatched for '+str(match.name)+'; awaiting visual confirmation')
     def scroll_home(hit):
         # Verified Home heading only; never click a clipped card.
@@ -7229,7 +7279,8 @@ def tap(key):
     # disconnect/failsafe. Do not hold a toggle key down through an expensive
     # screenshot/matcher inside wait(). Keep ordinary tap semantics elsewhere.
     fast_raid_key = (settings["family"] == "Female Raid"
-                     and key in (KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)
+                     and (key in (KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)
+                          or (tv("Female Raid", "buff_before_shift") and key in (KEY_GRAB, KEY_ABILITY_1ST)))
                      and not any(state.get(k) for k in ("reconnecting", "rescuing",
                                  "retry_processing", "raid_chest_active", "raid_terminal_wait")))
     if fast_raid_key and (state.get("quit") or state.get("paused")):
@@ -7537,7 +7588,7 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
     raid = raid_counting()
     attack_mode = settings["family"] in COLOSSAL_RAIDS
     female = settings["family"] == "Female Raid"
-    start_note = "Looking for acoustic_shells.png (Skill 2)" if attack_mode else ("Looking for the skip button / raid_start.png" if raid else "Looking for the ability 2 icon")
+    start_note = "Looking for Black Flare (Skill 1)" if female else "Looking for acoustic_shells.png (Skill 2)" if attack_mode else ("Looking for the skip button / raid_start.png" if raid else "Looking for the ability 2 icon")
     show("Waiting for the raid" if raid else "Waiting for the mission", start_note)
     log("Waiting for the raid: " + start_note if raid else "Waiting for the mission to start")
     background_wait_since = None
@@ -7583,7 +7634,7 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             continue
         if (raid_start_ready(grab_screen(), continuous=True) if female else start_marker_visible()):
             if raid:
-                log(f"{FAMILY_LABELS[settings['family']]}: acoustic_shells.png detected" if attack_mode else "Raid started (skip button or raid_start.png seen)")
+                log(f"{FAMILY_LABELS[settings['family']]}: {start_note.removeprefix('Looking for ')} detected" if attack_mode else "Raid started (skip button or raid_start.png seen)")
                 return
             log("Mission started (icon detected)")
             if not fast:
@@ -7797,6 +7848,7 @@ def shift_sequence(fam=None):
 
 # ---------------------------- the routine -------------------------------
 from raid_vision import locate as locate_raid_control, locate_skip, ColossalHUD, locate_chest_button, locate_raid_fast
+from thebums_buff import BUFF_TEMPLATE_NAMES, BuffHUD, BuffSequence
 
 
 def raid_find(kind, screen):
@@ -7816,17 +7868,17 @@ def raid_skip_visible():
 
 
 def attack_titan_start_icon_visible(frame):
-    """Match Acoustic Shells inside the skill-bar HUD across UI-scale variations.
+    """Match the family-specific start icon inside the skill-bar HUD.
 
-    A cropped HUD scan is faster and safer than matching a 99x103 border over the entire screen.
+    Female Raid now uses Black Flare (Skill 1) as the shared raid-entry
+    marker whether Buff before Shift is enabled or not. Other colossal
+    routes keep the Acoustic Shells detector.
     """
+    if settings["family"] == "Female Raid":
+        return female_human_ready(frame)
     templates = _attack_start_template or {}
     if not templates:
         return False
-    if settings["family"] == "Female Raid":
-        return locate_raid_fast(frame, templates, (.20,.57,.85,1.),
-                                relax(ATTACK_START_THRESHOLD),
-                                (.55,.65,.75,.85,1.,1.10,1.20), acoustic=True) is not None
     h, w = frame.shape[:2]
     x0, x1, y0 = int(w * 0.20), int(w * 0.85), int(h * 0.57)
     roi = frame[y0:, x0:x1]
@@ -7845,6 +7897,17 @@ def attack_titan_start_icon_visible(frame):
     return False
 
 
+_female_buff_hud = None
+
+
+def female_buff_enabled():
+    return settings['family']=='Female Raid' and bool(tv('Female Raid','buff_before_shift'))
+
+
+def female_human_ready(frame):
+    return _female_buff_hud is not None and _female_buff_hud.entry_ready(frame)
+
+
 def raid_start_ready(frame, reconnect=False, continuous=False):
     """Shared normal/reconnect raid gate; only the post-START callback may skip here."""
     if continuous and settings["family"] == "Female Raid":
@@ -7852,7 +7915,7 @@ def raid_start_ready(frame, reconnect=False, continuous=False):
         # overlay guard when there is positive evidence that could send input.
         strong = raid_skip_text(frame)
         weak = not strong and legacy_raid_skip(frame)
-        acoustic = not (strong or weak) and attack_titan_start_icon_visible(frame)
+        acoustic = not (strong or weak) and female_human_ready(frame)
         if not (strong or weak or acoustic):
             _attack_skip["streak"] = 0
             return False
@@ -7872,7 +7935,8 @@ def raid_start_ready(frame, reconnect=False, continuous=False):
             return False
     if reconnect:
         attack_titan_auto_skip(frame)
-    return raid_intro_clear(frame) and attack_titan_start_icon_visible(frame)
+    return raid_intro_clear(frame) and (female_human_ready(frame) if settings["family"] == "Female Raid"
+                                        else attack_titan_start_icon_visible(frame))
 
 
 def start_marker_visible():
@@ -8819,7 +8883,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             "3": KEY_ABILITY_2ND}
     if not female:
         keys["1"] = KEY_GRAB
-    log("Colossal Titan: priority 4 > 5 > 3; first Heatwave confirmed before other skills; 40s lock; Skill 1 disabled"
+    log("Colossal Titan: priority 4 > 3 > 5; first Heatwave confirmed before other skills; 40s lock; Skill 1 disabled"
         if female else "Colossal Titan: priority 4 > 5 > 3 > 1; slot-local HUD confirmation")
     last_diagnostic = None
     last_diagnostic_at = -100.
@@ -8853,7 +8917,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             if scheduler.last_event:
                 log(scheduler.last_event)
             if not female:
-                time.sleep(.04)
+                time.sleep(.01)
             continue
         if female:
             hud, heat, seismic, skill3 = timed("hud", detector.observe_skills, frame)
@@ -8982,7 +9046,7 @@ def attack_titan_heatwave_visible(frame):
     return False
 
 
-def blood_shift_until_confirmed(detector):
+def blood_shift_until_confirmed(detector, buff_hud=None):
     """Confirm form from two distinct frames, independent of Heatwave readiness."""
     t = lambda k: tv(settings["family"], k)
     sightings, presses, next_press = 0, 0, 0.
@@ -9021,12 +9085,14 @@ def blood_shift_until_confirmed(detector):
         # Reuse a negative Acoustic observation of this exact frame below.
         # No cached recognition is reused across different captures.
         acoustic_checked = female and not presses
-        acoustic_ready = timed("acoustic", attack_titan_start_icon_visible, frame) if acoustic_checked else None
+        acoustic_ready = (bool(buff_hud.locate(frame)) if buff_hud is not None else
+                          timed("acoustic", attack_titan_start_icon_visible, frame)) if acoustic_checked else None
         if acoustic_checked and acoustic_ready is True:
             timed("chest", check_colossal_chest, frame, fast=True)
             timed("input", tap, KEY_ABILITY_LAST)
             presses += 1
-            log("Female Raid: Skill 5 Shift sent immediately on verified Acoustic Shells")
+            log("Female Raid: Skill 5 Shift sent after confirmed buffs" if buff_hud is not None else
+                "Female Raid: Skill 5 Shift sent immediately on verified Black Flare")
             next_press = time.monotonic() + float(t("shift_spam_interval"))
             continue
         hud, heat, _ = timed("hud", detector.observe, frame)
@@ -9045,7 +9111,8 @@ def blood_shift_until_confirmed(detector):
         # The key interval controls input only, never observation. Female
         # evaluates Acoustic Shells every eligible frame, including between presses.
         human_ready = (acoustic_ready if acoustic_checked else
-                       timed("acoustic", attack_titan_start_icon_visible, frame)) if female else True
+                       (bool(buff_hud.locate(frame)) if buff_hud is not None else
+                        timed("acoustic", attack_titan_start_icon_visible, frame))) if female else True
         if female:
             # No combat input on unknown HUD. Screen chest candidates each
             # frame, retain periodic full recognition on animation/HUD loss.
@@ -9059,7 +9126,7 @@ def blood_shift_until_confirmed(detector):
             timed("input", tap, KEY_ABILITY_LAST)
             presses += 1
             if female and presses == 1:
-                log("Female Raid: Skill 5 Shift sent on verified Acoustic Shells")
+                log("Female Raid: Skill 5 Shift sent on verified Black Flare")
             next_press = time.monotonic() + float(t("shift_spam_interval"))
         if now >= status_at:
             if female:
@@ -9166,6 +9233,50 @@ def attack_titan_raid_routine():
         attack_titan_chests()
 
 
+def female_buff_before_shift():
+    """Fresh, guarded observations; no Shift on an unknown/missing buff icon."""
+    from scan_stage_timings import ScanStageTimings
+    timings = ScanStageTimings()
+    timed = timings.call
+    sequence = BuffSequence()
+    keys = {1: KEY_GRAB, 2: KEY_ABILITY_1ST}
+    names = {1: 'Black Flare', 2: "Founder's Order"}
+    last_notice = -100.
+    next_full_chest = 0.
+    if _female_buff_hud is None:
+        raise RuntimeError('Buff before Shift templates unavailable')
+    # Keep the cached HUD geometry from the raid-start detector when available.
+    while not sequence.done:
+        timed("tick", tick, defer_raid_skip=True)
+        frame = timed("capture", grab_screen)
+        if timed("skip", attack_titan_skip_visible, frame, auto_skip=True):
+            sequence.dark = 0
+            continue
+        # Retry/terminal/chest handling retains ownership of the next action.
+        values = timed("buff_hud", _female_buff_hud.observe, frame)
+        now = time.monotonic()
+        if now >= next_full_chest:
+            timed("chest", check_colossal_chest, frame, fast=values != (None,None))
+            next_full_chest = now + .35
+        old = sequence.stage
+        sent_at = sequence.sent_at
+        slot = sequence.observe(values, now)
+        if sequence.stage != old:
+            log(f'Female Raid buff: {names[old+1]} cooldown confirmed after {(now-sent_at)*1000:.0f}ms')
+        if slot is not None:
+            raid_phase(0, names[slot], 'Waiting for verified cooldown')
+            if timed("input", tap, keys[slot]) is not False:
+                sequence.sent(slot, time.monotonic())
+                log(f'Female Raid buff: {names[slot]} pressed')
+        if now-last_notice>=5 and not sequence.done:
+            log(f'Female Raid buff: stage {sequence.stage+1}; Black Flare={values[0]}; Founder\'s Order={values[1]}')
+            log("Female Raid buff scan timing: " + timings.report(reset=True))
+            last_notice=now
+        # Continuous scans as in after-Shift; no extra polling sleep.
+    log("Female Raid buff scan timing: " + timings.report())
+    # Continue directly to the native Shift confirmation loop.
+
+
 def attack_titan_blood_routine():
     """Blood Awakening raid openings share the verified Shift and Heatwave loop."""
     fam = settings["family"]
@@ -9177,8 +9288,12 @@ def attack_titan_blood_routine():
     log(f"{label}: starting Blood Awakening opening")
     try:
         if female:
-            raid_phase(0, "Acoustic Shells", "Immediate Shift; no opening dash or delay")
-            log("Female Raid: immediate Skill 5 Shift on fresh Acoustic Shells HUD")
+            if female_buff_enabled():
+                raid_phase(0, "Buff before Shift", "Black Flare -> Founder's Order")
+                female_buff_before_shift()
+            else:
+                raid_phase(0, "Black Flare", "Immediate Shift; no opening dash or delay")
+                log("Female Raid: immediate Skill 5 Shift on fresh Black Flare HUD")
         else:
             raid_phase(0, "Acoustic Shells", "Press Skill 2")
             tap(KEY_ABILITY_1ST)
@@ -9186,8 +9301,9 @@ def attack_titan_blood_routine():
             attack_titan_wait(1.5)
         raid_phase(2, "Colossal Shift", "Skill 5 until Colossal HUD confirms form")
         detector = ColossalHUD(_raid_templates, t("heatwave_threshold"))
-        first_frame = blood_shift_until_confirmed(detector)
-        raid_phase(3, "Colossal Titan", "Heatwave + independent Skills 5, 3" if female else "Heatwave + independent Skills 5, 3, 1")
+        first_frame = (blood_shift_until_confirmed(detector, _female_buff_hud)
+                       if female and female_buff_enabled() else blood_shift_until_confirmed(detector))
+        raid_phase(3, "Colossal Titan", "Heatwave > Skill 3 > Seismic Shock" if female else "Heatwave + independent Skills 5, 3, 1")
         blood_colossal_priority(detector, first_frame)
     except AttackTitanChestFound as chest:
         if female:
@@ -9403,7 +9519,7 @@ def _log_overrides():
 
 def macro_main():
     global _sct, _monitor, _scale, _retry_template, _start_template, _attack_start_template, _grab_template
-    global _shiki_ability4_icon, _disconnect_template, _adaptive_run_enabled, _capture_rect
+    global _shiki_ability4_icon, _disconnect_template, _adaptive_run_enabled, _capture_rect, _female_buff_hud
     global _background_run_enabled, _background_backend, _standard_guard
     _standard_guard = None
     try:
@@ -9420,14 +9536,23 @@ def macro_main():
              if _adaptive_run_enabled else ""))
         _scale = _screen_scale()     # the user's own pictures (asset_override) are scaled with it
         _log_overrides()
+        if compat.compact_capture(_scale):
+            log("Compact resolution detection active: normalized capture, native-resolution template fallback")
         _retry_template = load_quality_templates(TEMPLATE_FILE)
         load_alt_retry()
         _start_template = load_quality_templates(START_TEMPLATE_FILE)
         _attack_start_template = None
+        _female_buff_hud = None
+        if settings["family"] == "Female Raid":
+            _female_buff_hud = BuffHUD({k:load_template('buff_'+k+'.png') for k in
+                BUFF_TEMPLATE_NAMES})
+            log('Female Raid: Black Flare HUD loaded for raid-start detection' +
+                ('; Buff before Shift enabled (Black Flare / Founder\'s Order)' if female_buff_enabled() else ''))
         if settings["family"] in COLOSSAL_RAIDS:
             _attack_skip.update(next_scan=0.0, last_press=-100., last_seen=-100., streak=0, busy=False)
             _attack_start_template = load_quality_templates(ATTACK_START_FILE)
-            log(f"{FAMILY_LABELS[settings['family']]}: acoustic_shells.png loaded for raid-start detection")
+            if settings["family"] != "Female Raid":
+                log(f"{FAMILY_LABELS[settings['family']]}: acoustic_shells.png loaded for raid-start detection")
         try:
             _shiki_ability4_icon = load_quality_templates(SHIKI_ABILITY4_FILE)
         except FileNotFoundError:
@@ -9457,7 +9582,7 @@ def macro_main():
         elif settings["reconnect"]["enabled"]:
             try:
                 if settings['reconnect'].get('method') == 'image':
-                    _disconnect_template = load_quality_templates('rc_reconnect.png')
+                    _disconnect_template = {'normal': image_rc.read_shared_template(image_reconnect_folder(), 'reconnect')}
                     log("Image Reconnect is ON: verified states + always-on reconnect observer")
                 else:
                     for kind, filename in RECONNECT_IMAGE_FILES.items():
@@ -9671,7 +9796,7 @@ def macro_main():
                         # the loot scan above counts as part of the hands-off time
                         left = max(0.0, AFTER_CLICK_DELAY - (time.time() - clicked_at))
                         if settings["family"] == "Female Raid":
-                            log("Female Raid: scanning immediately for next Acoustic Shells / Skip")
+                            log("Female Raid: scanning immediately for next Black Flare / Skip")
                         else:
                             log(f"Hands off for {left:.0f}s more, then waiting for the next mission")
                             hands_off_wait(left)
@@ -13678,8 +13803,7 @@ class SettingsWindow(tk.Frame):
         incomplete = on and bool(reconnect_missing())     # e.g. unsupported custom family or missing assets
         try:
             if incomplete:
-                lbl.configure(text="Reconnect: Off - fill in the " + reconnect_macro_tab()
-                                   + " tab for this macro", fg="#fbbf24")
+                lbl.configure(text="Reconnect: Off - check the selected method in Configure", fg="#fbbf24")
             else:
                 lbl.configure(text=("Reconnect: On (Image)" if settings['reconnect'].get('method')=='image'
                                     else "Reconnect: On (Coordinates)") if on else "Reconnect: Off",
@@ -15374,14 +15498,16 @@ class ReconnectConfigWindow(SettingsSubpage):
         tk.Frame(f, height=1, bg=App.BORDER).pack(fill="x", pady=(12, 10))
         tk.Label(f, text="Reconnect Method", font=(App.FONT,10,"bold"),
                  fg=App.TEXT,bg=App.CARD).pack(anchor='w')
-        self.rc_method = tk.StringVar(value=settings['reconnect'].get('method','coordinates'))
-        for label,value in (("Coordinate Recognition (Legacy)",'coordinates'),
-                            ("Image Recognition (Beta)",'image')):
+        self.rc_method = tk.StringVar(value=settings['reconnect'].get('method','image'))
+        for label,value in (("Image Recognition (Beta)",'image'),
+                            ("Coordinate Recognition (Legacy)",'coordinates')):
             tk.Radiobutton(f,text=label,variable=self.rc_method,value=value,
-                           command=self._save_image_mode,bg=App.CARD,fg=App.TEXT,
+                           command=self._choose_reconnect_method,bg=App.CARD,fg=App.TEXT,
                            selectcolor=App.LOGBG,activebackground=App.CARD,
                            activeforeground=App.TEXT).pack(anchor='w')
-        self.rc_image_options = tk.Frame(f,bg=App.CARD)
+        self.rc_mode_host = tk.Frame(f,bg=App.CARD)
+        self.rc_mode_host.pack(fill="x")
+        self.rc_image_options = tk.Frame(self.rc_mode_host,bg=App.CARD)
         tk.Label(self.rc_image_options,text="Server Mode",font=(App.FONT,10,'bold'),
                  fg=App.TEXT,bg=App.CARD).pack(anchor='w',pady=(6,3))
         self.rc_server = tk.StringVar(value=settings['reconnect'].get('server_mode','public'))
@@ -15414,11 +15540,13 @@ class ReconnectConfigWindow(SettingsSubpage):
                  font=(App.FONT, 8), fg=App.SUB, bg=App.CARD,
                  wraplength=385, justify='left').pack(anchor='w',pady=(2, 0))
         tk.Label(self.rc_image_options,text="Supports Outskirts, Attack Titan (Fritz/Blood) and Female Titan raids. "
-                 "The Reconnect button stays monitored while the macro runs.",
+                 "Shared recognition images are included. No screenshots or coordinates to fill in. "
+                 "Only PS Code mode requires your own code.",
                  font=(App.FONT,8),fg=App.SUB,bg=App.CARD,
                  wraplength=385,justify='left').pack(anchor='w',pady=(6,4))
-        self._render_image_mode()
         self.build_modifier_profiles(f)
+        self.rc_legacy_options = tk.Frame(f,bg=App.CARD)
+        f = self.rc_legacy_options
         tk.Frame(f,height=1,bg=App.BORDER).pack(fill='x',pady=(12,10))
 
         # setting 1: the Images (the Disconnect Image + the two that gate the clicks)
@@ -15515,6 +15643,7 @@ class ReconnectConfigWindow(SettingsSubpage):
         self.note.pack(side="bottom", fill="x", padx=20, pady=(0, 12))   # always visible under the scroll area
         holder.pack(side="top", fill="both", expand=True, padx=(18, 8), pady=(16, 8))
 
+        self._render_image_mode()
         self.show_sub(self.sub)
         self.refresh()
         self.update_idletasks()
@@ -15669,6 +15798,7 @@ class ReconnectConfigWindow(SettingsSubpage):
 
     def _render_image_mode(self):
         if self.rc_method.get()=='image':
+            self.rc_legacy_options.pack_forget()
             self.rc_image_options.pack(fill='x',pady=(6,4))
             if self.rc_server.get()=='ps_code':
                 self.rc_code_container.pack(fill='x',pady=(6,4))
@@ -15676,6 +15806,11 @@ class ReconnectConfigWindow(SettingsSubpage):
                 self.rc_code_container.pack_forget()
         else:
             self.rc_image_options.pack_forget()
+            self.rc_legacy_options.pack(fill='x')
+
+    def _choose_reconnect_method(self):
+        settings['reconnect']['method_selected'] = True
+        self._save_image_mode()
 
     def _toggle_ps_code_visibility(self):
         # Display-only toggle: never changes, copies or logs the stored code.
@@ -15732,19 +15867,23 @@ class ReconnectConfigWindow(SettingsSubpage):
                 settings["reconnect"]["enabled"] = False
                 save_stats()
         else:
-            self.req.configure(text="Everything Reconnect needs is set.", fg="#34d399")
+            self.req.configure(text=("Shared image templates ready. No personal calibration needed."
+                if settings['reconnect'].get('method')=='image' else "Everything Reconnect needs is set."), fg="#34d399")
         self.style_subtabs()
         self.sw.update_reconnect_status()
 
     def on_toggle(self):
-        if self.v_on.get() and reconnect_missing():
+        wanted = bool(self.v_on.get())
+        self._save_image_mode()
+        if wanted and reconnect_missing():
             self.v_on.set(False)                # can't be turned on yet
             self.say("Fill in " + ", ".join(reconnect_missing()) + " first", error=True)
             return
-        settings["reconnect"]["enabled"] = bool(self.v_on.get())
+        self.v_on.set(wanted)
+        settings["reconnect"]["enabled"] = wanted
         save_stats()
         self.sw.update_reconnect_status()
-        self.say("Reconnect is on" if self.v_on.get() else "Reconnect is of", good=self.v_on.get())
+        self.say("Reconnect is on" if self.v_on.get() else "Reconnect is off", good=self.v_on.get())
 
     # ----- the coordinates -----
     def pick_spot(self, key, name):

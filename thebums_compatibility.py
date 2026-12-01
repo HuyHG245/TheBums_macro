@@ -66,3 +66,47 @@ def compatibility_report(client, monitors, dpi=None, awareness=None):
 def geometry_current(captured, current):
     """An adaptive click cannot use a frame captured from a different client geometry."""
     return rect_tuple(captured) is not None and rect_tuple(captured)==rect_tuple(current)
+
+
+def compact_capture(native_scale):
+    """Normalized frame originating from a small desktop/client."""
+    return isinstance(native_scale,(int,float)) and .45 <= native_scale <= .76
+
+
+def compact_match(image, template, native_scale, *, threshold, sizes=(1., .9, 1.1, .8, 1.2, .7, 1.3, 1.4)):
+    """Low-resolution template sampling, same threshold and ROI; normalized coordinates."""
+    if not compact_capture(native_scale):return None
+    import cv2
+    if image is None or template is None or image.ndim!=template.ndim:return None
+    if min(image.shape[:2])<4 or min(template.shape[:2])<4:return None
+    # Gray coarse search is only a proposal. Verify each candidate with
+    # the original color channels after modeling native sampling loss.
+    # Tiny text keeps the full native grid to preserve individual glyphs.
+    coarse_scale=native_scale if min(template.shape[:2])<22 else min(.50,native_scale)
+    small=cv2.resize(image,None,fx=coarse_scale,fy=coarse_scale,interpolation=cv2.INTER_AREA)
+    if small.ndim==3:small=cv2.cvtColor(small,cv2.COLOR_BGR2GRAY)
+    if small.size==0:return None
+    proposals=[]
+    for size in sizes:
+        w,h=max(3,round(template.shape[1]*size)),max(3,round(template.shape[0]*size))
+        nw,nh=max(2,round(w*native_scale)),max(2,round(h*native_scale))
+        t=cv2.resize(template,(nw,nh),interpolation=cv2.INTER_AREA)
+        if float(t.std())<4:continue
+        t=cv2.resize(t,(w,h),interpolation=cv2.INTER_CUBIC)
+        cw,ch=max(2,round(w*coarse_scale)),max(2,round(h*coarse_scale))
+        if cw>small.shape[1] or ch>small.shape[0]:continue
+        q=cv2.resize(t,(cw,ch),interpolation=cv2.INTER_AREA)
+        if q.ndim==3:q=cv2.cvtColor(q,cv2.COLOR_BGR2GRAY)
+        if float(q.std())<3:continue
+        _,score,_,point=cv2.minMaxLoc(cv2.matchTemplate(small,q,cv2.TM_CCOEFF_NORMED))
+        if score>=max(.55,threshold-.23):proposals.append((score,point,t,w,h))
+    best=None
+    for _,(x,y),t,w,h in sorted(proposals,key=lambda a:a[0],reverse=True)[:4]:
+        px,py=round(x/coarse_scale),round(y/coarse_scale)
+        pad=max(5,round(4/coarse_scale)); xa,ya=max(0,px-pad),max(0,py-pad)
+        area=image[ya:py+h+pad,xa:px+w+pad]
+        if area.shape[0]<h or area.shape[1]<w:continue
+        _,score,_,(dx,dy)=cv2.minMaxLoc(cv2.matchTemplate(area,t,cv2.TM_CCOEFF_NORMED))
+        if score>=threshold and (best is None or score>best[2]):
+            best=(xa+dx+w//2,ya+dy+h//2,float(score),w,h)
+    return best

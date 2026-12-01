@@ -669,22 +669,41 @@ class RobloxLeaveNavigator:
 
 
 
+def read_shared_template(folder, name):
+    """Decode a packaged PNG even in a Windows path containing Vietnamese/Unicode."""
+    path = os.path.join(folder, 'rc_'+name+'.png')
+    try:
+        tpl = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+    except (OSError, ValueError, cv2.error):
+        tpl = None
+    if tpl is None or tpl.size == 0:
+        raise FileNotFoundError(path)
+    return tpl
+
+
+def missing_shared_templates(folder, *, raid=False):
+    names = (*REGIONS, 'reconnect', 'vn_title', 'vn_logo', 'vn_close')
+    if raid:
+        names += RAID_ASSETS
+    missing = []
+    for name in names:
+        try:
+            read_shared_template(folder, name)
+        except FileNotFoundError:
+            missing.append('rc_'+name+'.png')
+    return missing
+
+
 class ImageMatcher:
     def __init__(self, image_dir: str, advisor=None):
         self.advisor = advisor
-        self.templates = {}
-        for name in (*REGIONS, 'reconnect'):
-            path = os.path.join(image_dir, 'rc_'+name+'.png')
-            tpl = cv2.imread(path, cv2.IMREAD_COLOR)
-            if tpl is None:
-                raise FileNotFoundError(path)
-            self.templates[name] = tpl
+        self.native_scale = lambda: 1.0
+        self.templates = {name: read_shared_template(image_dir, name) for name in (*REGIONS, 'reconnect')}
         for name in RAID_ASSETS:
-            path = os.path.join(image_dir, 'rc_'+name+'.png')
-            if os.path.isfile(path):
-                tpl = cv2.imread(path, cv2.IMREAD_COLOR)
-                if tpl is not None:
-                    self.templates[name] = tpl
+            try:
+                self.templates[name] = read_shared_template(image_dir, name)
+            except FileNotFoundError:
+                pass  # optional in non-Raid routes; Raid preflight checks them
 
     def _raid_find(self, frame, name, region=None, threshold=.86):
         # Raid-specific bounded scale search; keep original Mission matching untouched.
@@ -705,6 +724,12 @@ class ImageMatcher:
             if score>=threshold and (best is None or score>best.confidence):
                 best=Match(name,xa+x+tw//2,ya+y+th//2,float(score),tw,th)
             if scale==1. and score>=.97:break
+        if best is None:
+            from thebums_compatibility import compact_match
+            hit=compact_match(crop,tpl,self.native_scale(),threshold=threshold)
+            if hit:
+                x,y,score,tw,th=hit
+                best=Match(name,xa+x,ya+y,score,tw,th,'opencv_compact')
         return best
 
     @staticmethod
@@ -764,6 +789,11 @@ class ImageMatcher:
             scaled = find_scaled_reconnect(frame, tpl)
             if scaled is not None:
                 return scaled
+        from thebums_compatibility import compact_match
+        hit=compact_match(image,tpl,self.native_scale(),threshold=limit)
+        if hit:
+            x,y,score,tw,th=hit
+            return Match(name,xa+x,ya+y,score,tw,th,'opencv_compact')
         if self.advisor is None:
             return None
         # AI only assesses the original ROI-constrained candidate. The

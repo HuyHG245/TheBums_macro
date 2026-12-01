@@ -1,11 +1,9 @@
 # Female Raid Blood Awakening
 
 ## Skill Layouts
-**Before Shift — only two required slots**
+**Before Shift — Black Flare (slot 1) and Titan Shifting (slot 5); Founder's Order (slot 2) when Buff before Shift is enabled**
 
-Skill 2: **Acoustic Shells**
-
-![Acoustic Shells - Skill 2](images/attack_blood_skill2.png)
+![Black Flare - Skill 1](../image/buff_black_flare.png)
 
 Skill 5: **Titan Shifting**
 
@@ -16,10 +14,16 @@ Skill 5: **Titan Shifting**
 ![After Shift - Colossal Titan](images/layout_attack_after.png)
 
 ## Raid opening
-1. Wait for Acoustic Shells in slot 2. Its icon starts the raid routine.
-2. Dash forward once by double-tapping the configured Dash key.
-3. Wait 2 seconds, then press Skill 5 until the Heatwave icon confirms Colossal Shift.
-4. Press Skill 4 once after Shift confirmation. When Heatwave first disappears and returns, leave it enabled. Press Skill 4 again only after the next stable disappearance and return. Skill 5, 3 and 1 each use their own timer; when ready together, they fire in that order.
+Settings > Macros > Female Raid > Edit configs > Opening > Buff before Shift.
+- OFF (default): use ready Black Flare in slot 1 to confirm entry, then Skill 5 Shift immediately without casting buffs.
+- ON: equip Black Flare in slot 1, Founder's Order in slot 2, and Titan Shifting in slot 5. The human HUD with a ready Black Flare confirms raid entry. Cast 1, confirm its cooldown, cast 2, confirm its cooldown, then enter the normal Skill 5 Shift confirmation loop. An unknown/missing icon never counts as cooldown. Slots 3 and 4 no longer need to remain ready; the HUD is verified using Shift and stable key labels.
+
+![Black Flare](../image/buff_black_flare.png)
+![Founder's Order](../image/buff_founders_order.png)
+
+After Shift: use verified Heatwave (4) / Skill 3 / Seismic Shock (5) priority; no Skill 1, and the existing Heatwave 40-second lock is unchanged.
+
+The buff cooldown detector matches peripheral icon pixels while excluding the countdown text. It has been checked against actual cooldown frames in the supplied Windows video. Full live timing and Shift handoff still require Windows validation.
 
 ## Family and SKill Tree:
 - Fritz

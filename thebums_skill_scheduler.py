@@ -64,7 +64,7 @@ class BloodSkillScheduler:
         self.female_watchdog_attempts = 0
         self.intervals = {slot: float(intervals[slot]) for slot in (('5', '3') if self.female_strict else ('5', '3', '1'))}
         if self.female_strict:
-            self.priority = ('4', '5', '3')
+            self.priority = ('4', '3', '5')
         self.female_retry_safe = True
         self.female_last_observation = None
         self.female_press_at = None
@@ -399,8 +399,7 @@ class BloodSkillScheduler:
         elif heat_eligible and (self.stage == 'activation_pending' or
                                 self.last_slot != '4' or not (five_ready or three_ready)):
             return '4'
-        if five_ready and (not three_ready or self.female_five_streak < 2):
-            return '5'
+        # Female Raid: Skill 3 wins whenever both lower skills are eligible.
         if three_ready:
             return '3'
         if five_ready:
@@ -493,10 +492,7 @@ class BloodSkillScheduler:
                       and .75 <= now - self.female_press_at <= 2.)
         if retry_heat:
             return '4'
-        # Fresh verified Skill 5 ready gets an immediate opportunity even if
-        # frame cadence is slow; do not require repeated frames to authorize it.
-        if five_ready and (not three_ready or self.female_five_streak < 2):
-            return '5'
+        # Female Raid: Skill 3 wins whenever both lower skills are eligible.
         if three_ready:
             return '3'
         if five_ready:
@@ -505,7 +501,7 @@ class BloodSkillScheduler:
 
     def _sent_female(self, slot, now):
         if slot not in self.priority:
-            raise ValueError('Female Raid only permits skills 4, 5 and 3')
+            raise ValueError('Female Raid only permits skills 4, 3 and 5')
         self.next_action = now + self.action_gap
         self.last_slot = slot
         if slot == '4':

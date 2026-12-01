@@ -1,0 +1,4 @@
+v1.5.1 source release
+198/198 offline regression passed (Python 3.13, Linux). Windows GUI/Roblox and EXE/updater not validated. Auto Modifier remains a known issue.
+Shared Reconnect assets: all required PNG templates decode; no per-user calibration in image mode.
+Female Raid priority 4 > 3 > 5; Heatwave lock unchanged.

@@ -1,0 +1,81 @@
+THE BUMS MACRO v1.5.1 — SOURCE VALIDATION
+
+Fresh install: Recovery > Reconnect > Configure > Image Recognition (Beta). Shared templates are bundled. Public or Gamepass needs no image or coordinate calibration; PS Code requires your own code. Turn Reconnect ON when ready. Coordinate Recognition (Legacy) is still available. Female Raid: verify after-Shift priority 4 > 3 > 5 and unchanged Heatwave lock. Auto Modifier remains a known issue.
+
+THE BUMS MACRO v1.5.0 — WINDOWS SECOND FEEDBACK CANDIDATE
+2026-11-30 | Source only | Not an official release
+
+1. Before testing
+- Stop and exit all older instances of The Bums Macro.
+- Back up the entire existing Documents\The Bums folder (including settings, presets, custom macros, statistics and overrides). The source folder is separate, but user data is shared between versions. Do not share the backup with others.
+- Extract this archive into a new folder. On Windows with Python 3.10+ installed, run setup.bat once, then run.bat. Keep your old v1.4.7 installation for rollback.
+- For this first test, turn automatic updates off. Do not test automatic update against the production GitHub release; a controlled two-version update/rollback test is a separate gate.
+- Use your usual Roblox windowed resolution, graphics, macro configuration and recognition settings. Do not change multiple settings at once.
+- Settings > Detection > Reward Analytics (Beta) > Enable reward estimates. Applies on next Start. Profile Comparison records applied preset/config at Start.
+
+2. Primary combined playtest (suggested, not mandatory quotas)
+- Female Raid: 15–20 runs with usual settings. Verify Shift, Heatwave, skill priority, cutscene handling, loot, Retry, and absence of new pauses or errors. Compare reward quantities in screenshots with Discord reports and Session Analytics. Include Female Serum if it drops naturally; no need to farm a particular rare item.
+- Mission: 10–15 runs with Gold/Gem/Perks; if a Failed result occurs naturally, confirm it may still have rewards. Multiple Epic Perk slots should sum quantities. Do not force failures for this test.
+- Attack Titan Raid / Blood Awakening: 5–10 runs if convenient. Use your usual mode first; other built-in modes are useful but not required for initial feedback.
+- Stop/Start: after a session, wait until Reward Analytics diagnostics appears in Activity Log. Verify previous session totals do not mix into the next session. Check live analytics after at least 60 s, during and after Stop. Run at least one short session with Discord disabled to verify local journal still works. Try Pause/Resume and check existing recovery when needed. Don't deliberately force a disconnect unless you want to test recovery in a controlled session.
+- Optional: compare the same mode with Reward Analytics OFF vs ON and/or against v1.4.7. Keep graphics, resolution, Fast/Normal and other settings the same. Note approximate CPU, memory and Retry timing (Task Manager/video). A screenshot of Task Manager is sufficient for initial comparison, not a formal performance benchmark.
+- Optional: run build.bat on Windows after source startup works, then smoke-test the generated EXE. Do not install it over the stable EXE yet.
+
+3. Feedback to send after testing
+A. Most useful: Documents\The Bums\session_history.jsonl (and session_history.old.jsonl only if rotation occurred during this test). These contain session and per-run estimates. Review locally and redact any private labels, preset names or other sensitive content before sharing. Do NOT send aotr_stats.json, config files, bot tokens, webhook URLs, private server codes or your entire data folder.
+B. Settings > Detection > Export Diagnostics, save TheBums_Diagnostics.json. This is a categorized health/compatibility report, NOT the raw Reward Observer metrics. After Stop, capture or copy the line 'Reward Analytics diagnostics: ...' in Activity Log separately; include adjacent error lines if any, after redacting secrets. Do not close the app before capturing this line.
+C. Screenshots of Session Analytics (including Profile Comparison if used), and for incorrect/unknown rewards: the full Roblox result screen plus matching Discord embed or analytics result for the same run. Include session/mode and run number/time if possible. A few representative correct and incorrect cases are sufficient; no need to collect every run or huge archives.
+D. Video only when there is a timing or gameplay problem (missed Retry, freeze, repeated input, reconnect, popup, etc.). About 10–30 seconds around the issue, including the macro status if possible without obscuring rewards. Hide any credentials or private server codes.
+E. Short written summary: mode, number of runs, Fast/Normal, graphics/resolution, reward analytics on/off, Discord on/off, approximate CPU/RAM if measured, observed issues and whether reproducible. Include errors from startup/build if any. A quick 'no issues in N runs' is useful too.
+
+4. Expected behavior / limitations
+- ~ means unverified estimate; ? means unknown, not 0. Gold/Gem/Perks/Serum are beta. Gem reader currently accepts three-digit quantities. Female Serum quantity in analytics is separate from legacy item-kind counters. Mythic Vessel additional scan is disabled. Not every result will have a readable estimate; pending OCR can show ? in the current Discord report while preserving earlier totals. Do not assume missing rewards are absent.
+- Reward per Hour for active sessions starts after 60 seconds and includes pause/reconnect time. Profile Comparison uses configured modifiers, not necessarily in-game verified modifiers.
+- Known offline case: compressed Mission video last result remains unknown due to conflicting OCR and incomplete Epic quantity. Full historical regression, independent benchmark, real Windows gameplay, EXE and update/rollback validation remain outstanding.
+- If gameplay regresses or macro behaves unexpectedly, Stop immediately and use the stable version. Back up the test journal before restoring old user data if needed. No changes to GitHub main are included.
+
+5. Packaging preflight
+95 focused regression tests passed; 54 Python source files syntax checked on Linux. All 166 baseline files retained; all seven baseline model/checkpoint hashes match. No new Windows EXE; no claim that Windows playtest or historical 560+ regression passed. Developer test code is included for reproducibility; full screenshots/videos, personal journal and dataset archives are not included; cropped game-only regression fixtures are included.
+
+6. Reconnect timeout failsafe (new)
+- Image Reconnect: after clicking Reconnect, a continuously verified Disconnected dialog with Leave available for 30 seconds authorizes the existing verified Leave navigation route. If the dialog disappears or moves, observation resets; confirmed progress takes precedence. No blind clicks. Leave-only dialogs keep their original route; Coordinate Reconnect unchanged.
+- If naturally encountered, send Activity Log and optionally a short video spanning the initial Reconnect click, timeout, Leave and subsequent navigation (redact sensitive data). Do not force a disconnect solely for testing.
+- Eight focused simulated-clock regression tests pass; Windows end-to-end recovery remains unverified.
+
+Windows feedback fixes (next candidate):
+- Refresh reloads the journal; Reset Analytics clears the displayed history from a persistent cutoff, without deleting journals or lifetime loot. Stop first.
+- Activity Log now includes Reward Analytics reader ready and per-run estimate count/terminal capture status. Send these and the final diagnostics if results stay unknown.
+- Female Raid Serum counter uses verified result-grid icon matching; previously miscounted totals are not modified automatically.
+- Modifier search continues bounded verified scrolling when visible rows remain unchanged.
+- If Shift/Combat scan gap exceeds 500 ms, copy the adjacent 'Female Raid scan stage timing:' line. It reports stage call counts and mean/max wall times; it is not CPU utilization. No need for a full gameplay video if the only issue is latency.
+- Current local preflight after Windows feedback: 95 focused regression tests; 54 Python sources syntax checked. All 205 files from the previously distributed candidate retained; all seven checkpoints unchanged. Windows live validation is still required.
+
+Final preflight fixes:
+- Normal, Fast and Low Quality reports attach the existing verified pre-Retry capture, after terminal handoff. If Normal Retry is cancelled, the already recorded result can be reported without an unverified screenshot. No additional screenshot is taken for these notifications. In Legacy mode the existing detector image may include the full monitor; avoid displaying private information.
+- Female Serum reference loading supports Unicode installation paths in both the guard and analytics reader.
+- Prioritize one combined Windows session: verify Fog scrolling, Reset Analytics after Stop, reward values and false Serum reports. Send session_history.jsonl, Reward Analytics run/diagnostics lines, and scan stage timings if gaps exceed 500 ms. Screenshots only for discrepancies; video only for recovery or gameplay timing issues. Do not send credentials.
+- Existing falsely credited Serum counts are not automatically deducted.
+
+
+7. Second Windows feedback / combined candidate
+- Image Reconnect retries verified actions and repeats the route until Stop (3–30 s backoff). It also accepts a delayed transition after an attempted action only when two fresh frames show the next marker and the previous control is absent. PS Code entry retains its separate verification. No blind clicks; no change to Coordinate Reconnect. Use F7 to cancel at any point.
+- Open Free Chest: Settings > Macros > select a built-in Raid > Edit configs > Chests. Defaults ON. Disable to skip the left chest, without changing the independent Emperor's Trove setting. Both OFF still proceeds to Finish/Retry. Settings are independent per raid and saved in config.json. Check both enabled and disabled when convenient.
+- Blood Awakening (mission): normal opening is Ability 2 (unless skipped), Dash, Skill 5 Shift. No Strafe Left. Existing explicit custom command overrides are preserved: use Reset in the command editor if you want the new default routine.
+- Move While Shifted: Straight holds W in the existing last Ability 5 movement stage. Left=A, Right=D, Stand=no key. Not a change to the native raid combat routines. Check key release on Stop/Retry.
+- Loot Details now uses bundled item icons with color-dot fallback. Female Serum strict grid guard also applies in Mission; historical false counts are not deducted. Gold/Gem/Perk reader unchanged since successful Windows reports.
+- Focus testing on reconnect input/confirmation, Fog, chest skip, Blood Awakening opening and Straight, plus reward reports. Send activity log and journal if there are errors; video only around recovery/input problems. Do not share credentials.
+- The new offline preflight covers delayed reconnect transitions, config save/load and W release; see developer/windows_second_feedback_handover.md for context. Windows end-to-end, independent benchmark, full historical regression, EXE and updater/rollback remain unverified.
+
+
+8. Buff before Shift / Compact resolution / Reconnect input candidate (2026-12-01)
+- Female Raid > Edit configs > Opening > Buff before Shift defaults OFF. Both ON and OFF use ready Black Flare in slot 1 for Female Raid entry. ON also requires Founder's Order in slot 2 and Titan Shifting in slot 5. The sequence waits for a fresh, verified cooldown observation following each successful key press (minimum 40ms), then proceeds to the unchanged Shift/Combat routine. The stable Shift icon and key labels 3/4 replace bright skill 3/4 icons as HUD anchors. Unknown HUD is not treated as cooldown. Stop via F7 if unexpected.
+- Image Reconnect ordinary navigation, including Private Server Code selection/input, restores the earlier move, 1px nudge, click behavior. Keep the existing verified state transitions, retries, 30s Leave failsafe and foreground protections. Special verified Leave/Modifier START and VN popup close still use a 0.5s settling delay. Auto Modifier remains a known Windows issue.
+- Roblox VN popup: verify title, logo and modal-local X; recheck after cursor movement. Do not click the Roblox window close button. Foreground Image Reconnect only.
+- Compact resolution matching adds bounded native-scale fallback for generic templates and Image Reconnect. For 1366x768, maximize the Roblox window, keep the expected UI/skill layout, and use the existing Adaptive capture option when appropriate. Actual 1366x768 Windows rendering/coordinate handling is unverified. Small OCR digits may remain unknown; no OCR thresholds were relaxed for this change.
+- Current offline preflight: 156 tests passed across three groups (39 + 48 + 69). Real cooldown crops from the supplied video verify linked cooldowns and countdown text; low-resolution checks and combined cooldown crops are simulated. A real short recording of Skill 1/2 ready -> cooldown -> Shift and PS Code navigation, plus a native 1366x768 screenshot/log only if there is a problem, are useful for validation. No credentials or private server codes in reports.
+- No EXE or GitHub release/commit in this candidate. Use the existing setup.bat/run.bat.
+
+9. Real cooldown detection hotfix — final candidate
+- Video replay showed the previous bright Skill 3/4 anchor requirement loses HUD when linked skills cool down. The new detector uses Shift and stable key labels, verifies cached geometry on fresh frames, and masks central countdown text for cooldown matching. No added polling sleep; retry only on a verified Ready state after 0.45s.
+- Female Raid buff scan timing and per-skill cooldown confirmation latency are logged. If still slow, send these log lines; video only if necessary. Detector-only benchmark on development video was 127.88ms -> 10.91ms mean; this is not end-to-end Windows latency.
+- Auto Reconnect, reward OCR and after-Shift combat are unchanged from the preceding FastBuffStart candidate. Auto Modifier remains a known issue. Windows validation, independent benchmark, historical regression, EXE and updater validation remain outstanding.
