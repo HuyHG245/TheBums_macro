@@ -1,0 +1,85 @@
+{
+  "scope": "selected development video windows; paced in Linux, not a Windows benchmark or independent accuracy test",
+  "results": [
+    {
+      "segment": "raid",
+      "source_start": 129.5,
+      "source_end": 135.5,
+      "interval": 0.5,
+      "attempted": 13,
+      "result": {
+        "gold": 811250,
+        "epic_perk": 1
+      },
+      "seal_call_ms": 0.02,
+      "max_producer_lag_ms": 0.17,
+      "diagnostics": {
+        "peak_pending_frames": 5,
+        "submitted": 13,
+        "peak_pending_finishes": 1,
+        "processed": 13,
+        "panel_accepted": 12,
+        "frames_with_values": 12,
+        "finished": 1,
+        "with_estimates": 1,
+        "mean_read_ms": 612.4,
+        "max_read_ms": 1067.12,
+        "mean_queue_ms": 1682.47,
+        "max_queue_ms": 3180.2,
+        "failed": false
+      }
+    },
+    {
+      "segment": "mission_initial",
+      "source_start": 0.0,
+      "source_end": 6.0,
+      "interval": 0.5,
+      "attempted": 13,
+      "result": {
+        "gold": 960729,
+        "gem": 154,
+        "epic_perk": 3
+      },
+      "seal_call_ms": 0.026,
+      "max_producer_lag_ms": 15.416,
+      "diagnostics": {
+        "peak_pending_frames": 4,
+        "submitted": 13,
+        "peak_pending_finishes": 1,
+        "processed": 13,
+        "panel_accepted": 13,
+        "frames_with_values": 13,
+        "finished": 1,
+        "with_estimates": 1,
+        "mean_read_ms": 449.79,
+        "max_read_ms": 2156.11,
+        "mean_queue_ms": 770.93,
+        "max_queue_ms": 1667.89,
+        "failed": false
+      }
+    },
+    {
+      "segment": "mission_final",
+      "source_start": 153.0,
+      "source_end": 157.0,
+      "interval": 0.5,
+      "attempted": 9,
+      "result": {},
+      "seal_call_ms": 0.031,
+      "max_producer_lag_ms": 0.114,
+      "diagnostics": {
+        "peak_pending_frames": 1,
+        "submitted": 9,
+        "peak_pending_finishes": 1,
+        "processed": 9,
+        "panel_accepted": 9,
+        "finished": 1,
+        "mean_read_ms": 177.41,
+        "max_read_ms": 248.13,
+        "mean_queue_ms": 0.15,
+        "max_queue_ms": 0.28,
+        "failed": false
+      }
+    }
+  ]
+}

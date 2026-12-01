@@ -3,6 +3,8 @@
 ## Skill Layouts
 **Before Shift — Black Flare (slot 1) and Titan Shifting (slot 5); Founder's Order (slot 2) when Buff before Shift is enabled**
 
+![Before Shift - Female Raid skill layout](images/layout_female_before.png)
+
 ![Black Flare - Skill 1](../image/buff_black_flare.png)
 
 Skill 5: **Titan Shifting**
@@ -40,7 +42,7 @@ The buff cooldown detector matches peripheral icon pixels while excluding the co
 
 ## Artifacts
 - `Colossal Scars` : `Shifter Dmg%`
-- `Scorched Cloak` : `Shifter Dmg%`
+- `Crystal Necklace` : `Shifter Dmg%`
 
 ## Memories (ALL REQUIRED)
 - Blood Awakening

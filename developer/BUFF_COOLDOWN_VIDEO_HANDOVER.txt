@@ -1,0 +1,8 @@
+Female Raid real cooldown hotfix — local development (not yet published)
+Baseline: TheBums_v1.5.0_FemaleRaid_FastBuffStart_Candidate.zip
+Source video: 20261201-0541-28.8907106.mp4, 1918x1078, 30fps, 41.47s.
+At 6.25s Black Flare is cooling down, at 8s Skill 3 is also cooling down. At 15s Founder's Order is cooling down; by 15.5s Skill 4 is also cooling down. Shift not observed in the supplied recording.
+Previous HUD required bright Skill 3 and 4 anchors; real cooldown countdown also obscures the centre of skill icon. The new HUD uses ready Skill 5 and stable keycap 3/4 labels, caches geometry with fresh verification, half-resolution coarse search followed by local native color verification, and masked correlation excluding the countdown centre with a gold brightness gate. Unknown is never cooldown. Existing single post-press observation with 40ms minimum and .45s retry preserved; no extra poll sleep. Buff timing diagnostics now log each stage. Full chest scan on HUD loss restored. Female always uses Black Flare; other raid gates retain Acoustic Shells.
+25 manually labelled frames from the development video, 1920x1080 normalized, cv2 single thread, sequential detector calls (no capture or input): old 11/25 correct, mean 127.88ms median 201.79ms max 226.43ms; new 25/25 correct, mean 10.91ms median 14.15ms max 15.84ms. Not independent or a Windows live latency benchmark.
+156/156 developer tests passed, 18.78s. New tests include real cooldown video crops, simulated 1366x768 and 1280x720, composite double cooldown, missing HUD and independent Female/Attack entry gate.
+Remaining: live Windows validation, actual skill cast/animation timing, Auto Modifier known issue. No GitHub changes or new ZIP requested/created.

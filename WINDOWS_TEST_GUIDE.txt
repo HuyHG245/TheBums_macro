@@ -1,4 +1,4 @@
-THE BUMS MACRO v1.5.1 — SOURCE VALIDATION
+THE BUMS MACRO v1.5.2 — SOURCE CANDIDATE VALIDATION
 
 Fresh install: Recovery > Reconnect > Configure > Image Recognition (Beta). Shared templates are bundled. Public or Gamepass needs no image or coordinate calibration; PS Code requires your own code. Turn Reconnect ON when ready. Coordinate Recognition (Legacy) is still available. Female Raid: verify after-Shift priority 4 > 3 > 5 and unchanged Heatwave lock. Auto Modifier remains a known issue.
 
@@ -61,7 +61,7 @@ Final preflight fixes:
 - Image Reconnect retries verified actions and repeats the route until Stop (3–30 s backoff). It also accepts a delayed transition after an attempted action only when two fresh frames show the next marker and the previous control is absent. PS Code entry retains its separate verification. No blind clicks; no change to Coordinate Reconnect. Use F7 to cancel at any point.
 - Open Free Chest: Settings > Macros > select a built-in Raid > Edit configs > Chests. Defaults ON. Disable to skip the left chest, without changing the independent Emperor's Trove setting. Both OFF still proceeds to Finish/Retry. Settings are independent per raid and saved in config.json. Check both enabled and disabled when convenient.
 - Blood Awakening (mission): normal opening is Ability 2 (unless skipped), Dash, Skill 5 Shift. No Strafe Left. Existing explicit custom command overrides are preserved: use Reset in the command editor if you want the new default routine.
-- Move While Shifted: Straight holds W in the existing last Ability 5 movement stage. Left=A, Right=D, Stand=no key. Not a change to the native raid combat routines. Check key release on Stop/Retry.
+- Move While Shifted: Straight holds W in the existing last Ability 5 movement stage. Left=A, Right=D, Backwards=S, Stand=no key. Not a change to the native raid combat routines. Check W/S key release on Stop/Retry/Reconnect and mission timeout.
 - Loot Details now uses bundled item icons with color-dot fallback. Female Serum strict grid guard also applies in Mission; historical false counts are not deducted. Gold/Gem/Perk reader unchanged since successful Windows reports.
 - Focus testing on reconnect input/confirmation, Fog, chest skip, Blood Awakening opening and Straight, plus reward reports. Send activity log and journal if there are errors; video only around recovery/input problems. Do not share credentials.
 - The new offline preflight covers delayed reconnect transitions, config save/load and W release; see developer/windows_second_feedback_handover.md for context. Windows end-to-end, independent benchmark, full historical regression, EXE and updater/rollback remain unverified.

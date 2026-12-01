@@ -4,7 +4,7 @@
 
 The Bums Macro is an independent keyboard/mouse automation application for Roblox: Attack on Titan Revolution. It is not affiliated with Roblox or the game. Use it in accordance with applicable game rules.
 
-> **Status:** v1.5.1 source release; Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
+> **Status:** v1.5.2 source test candidate (not a GitHub release); Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
 
 ## Unified Settings & Modifier Refinement — DEVELOPMENT TEST ONLY
 
@@ -14,13 +14,20 @@ The seven configuration editors (Reconnect, Failsafe, Edit Configs, built-in com
 
 The supplied Mission/Attack/Female menu recording revealed a scrollable list. This candidate bundles tight UI-only label and checkbox templates and uses a bounded, verified scroll routine shared by Reconnect and two isolated test buttons. See `guides/modifiers.txt`. Legacy 1920x1080, maximized English Roblox only; unsupported geometry/focus/unknown state blocks START. Time Trial ON, live Windows input and other screen sizes remain unverified. Profiles default OFF. Remove development test buttons before release.
 
+## v1.5.2 source update
+
+- Custom Macro Studio and TinyTask recording integration, multi-resolution Skip/Chest fallback, optional Female opening turn and Discord Details emoji cache. See `V152_DEVELOPMENT_STATUS.md` for scope and remaining limits.
+- Move While Shifted: **Backwards** holds S in the existing Ability 5 movement stage. Optional Tap movement key every 1s; Stand emits no movement.
+- Compact detection performance: cached prepared templates and conservative single-channel correlation bound before original full-color matching. Original thresholds, scale order and native detectors retained. TinyTask start hotfix and updated Female Raid skill/artifact guide included. Offline timing improved on the supplied 1366p video; Windows end-to-end timing still unverified.
+- Original/Hybrid playback, reconnect and adaptive detection still require Windows validation. Auto Modifier remains a known issue.
+
 ## v1.5.1 changes
 
 - Female Raid after Shift: priority Heatwave (4) → Skill 3 → Seismic Shock (5); unchanged 40-second Heatwave lock. Buff before Shift uses the real-cooldown detector; Black Flare is the entry marker with buffs on or off.
 - Image Recognition is the default reconnect method. Shared UI templates from the supplied samples are included in every source distribution/build, and image mode requires no user screenshots or coordinate setup. Public/Gamepass modes do not require a PS Code; PS Code mode requires the user's own code. Reconnect remains opt-in. Previously calibrated Legacy setups and explicit method choices are preserved; unused legacy defaults migrate to Image Recognition. Shiki/custom routes not supported by Image Recognition can still use Legacy.
 - Unicode-safe template loading, compact-resolution detection and anchored Roblox VN popup handling. Known issues: Auto Modifier is not stable; keep profiles off unless testing. Reward Analytics remains beta; exact Discord UI icons are not yet bundled. Windows click reliability and updater/EXE validation remain pending.
 
-## Quick start — TheBumsMacro_v1.5.1 source
+## Quick start — TheBumsMacro_v1.5.2 source
 
 **v1.5.0 candidate:** Optional user-facing OpenCV Reward Analytics estimates, using existing glyph/panel/icon assets. No PyTorch requirement for this path; no new capture, scan acceleration or synchronous reward processing. Gem disabled pending positive label evidence; estimates are explicitly not confirmed totals. See guides/reward_analytics.txt. Independent label/quantity benchmark and Windows test remain pending.
 

@@ -3,11 +3,19 @@ from datetime import datetime, timezone
 from math import isfinite
 from .reward_summary import LABELS
 
-# Optional runtime analytics supports these built-in families; custom modes are excluded.
+# Optional runtime analytics: built-in families and explicitly profiled custom scripts.
 REWARD_JOURNAL_FAMILIES = frozenset((
     'Female Raid', 'Shiki', 'Universal', 'Blood Awakening', 'Outskirts Fritz',
     'Attack Titan Raid', 'Attack Titan Raid Blood Awakening',
 ))
+
+
+def custom_family(value):
+    return isinstance(value,str) and value.startswith('custom:') and len(value)>7
+
+
+def reward_family_allowed(family,profile_family=None):
+    return family in REWARD_JOURNAL_FAMILIES or (custom_family(family) and profile_family in ('Universal','Female Raid','Attack Titan Raid'))
 
 
 def _time(value):
@@ -31,7 +39,7 @@ def reward_sessions(events):
         kind = e.get('kind')
         if kind not in ('session_started', 'session_finished', 'reward_estimate', 'mission_completed', 'mission_failed'):
             continue
-        s = sessions.setdefault(e['session'], {'start': None, 'end': None, 'ended_recorded': False, 'runs': {}, 'conflicts': set(), 'families': set(), 'run_families': {}, 'outcomes': [], 'start_times': set(), 'end_times': set()})
+        s = sessions.setdefault(e['session'], {'start': None, 'end': None, 'ended_recorded': False, 'runs': {}, 'conflicts': set(), 'families': set(), 'run_families': {}, 'outcomes': [], 'start_times': set(), 'end_times': set(), 'profiles': set()})
         if kind == 'session_started':
             s['start'] = _time(e.get('time'))
             s['start_times'].add(s['start'])
@@ -42,14 +50,16 @@ def reward_sessions(events):
             s['end_times'].add(s['end'])
             s['ended_recorded'] = True
         elif kind in ('mission_completed', 'mission_failed'):
-            if isinstance(e.get('family'),str) and e['family'] in REWARD_JOURNAL_FAMILIES:
+            if isinstance(e.get('family'),str) and (e['family'] in REWARD_JOURNAL_FAMILIES or custom_family(e['family'])):
                 s['outcomes'].append(e['family'])
-        elif isinstance(e.get('family'), str) and e['family'] in REWARD_JOURNAL_FAMILIES:
+        elif isinstance(e.get('family'), str) and reward_family_allowed(e['family'],e.get('profile_family')):
             run = e.get('mission')
             if type(run) is not int or run <= 0:
                 continue
             vals = clean_values(e)
-            if e['family'] != 'Female Raid':vals.pop('female_serum',None)
+            profile=e.get('profile_family') if custom_family(e['family']) else e['family']
+            s['profiles'].add(profile)
+            if profile != 'Female Raid':vals.pop('female_serum',None)
             s['run_families'].setdefault(run, set()).add(e['family'])
             if run in s['runs'] and s['runs'][run] != vals:
                 s['conflicts'].add(run)
@@ -61,6 +71,8 @@ def reward_sessions(events):
         for run, families in s['run_families'].items():
             if len(families) != 1 or (s['families'] and families != s['families']):
                 s['conflicts'].add(run)
+        if any(custom_family(x) for x in s['families']) and len(s['profiles'])>1:
+            s['conflicts'].update(s['runs'])
         for run, vals in s['runs'].items():
             if run in s['conflicts']:
                 continue
@@ -77,7 +89,8 @@ def reward_sessions(events):
                              outcomes=sum(not s['families'] or s['families']=={family} for family in s['outcomes']),
                              time_conflict=time_conflict,
                              start=s['start'], end=s['end'], ended_recorded=s['ended_recorded'],
-                             family=next(iter(s['families'])) if len(s['families'])==1 else None)
+                             family=next(iter(s['families'])) if len(s['families'])==1 else None,
+                             profile_family=next(iter(s['profiles'])) if len(s['profiles'])==1 else None)
     return result
 
 
@@ -105,7 +118,7 @@ def format_session_rewards(row):
     if row.get('time_conflict'):
         lines.append('Conflicting session timestamps or families; hourly rates unavailable.')
     for k,name in LABELS.items():
-        if k=='female_serum' and row.get('family') not in (None,'Female Raid'):continue
+        if k=='female_serum' and row.get('family') not in (None,'Female Raid') and row.get('profile_family')!='Female Raid':continue
         total = f"~{row['totals'][k]:,}" if k in row['totals'] else '?'
         rate = f"~{row['rates'][k]:,.1f}/h" if k in row['rates'] else '?/h'
         lines.append(f"{name}: {total}  ·  {rate}  ·  {row['coverage'].get(k,0)}/{row['reviewed']} reviewed")

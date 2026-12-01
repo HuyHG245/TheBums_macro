@@ -1,0 +1,21 @@
+[
+  {
+    "file": "image(20261130-142158).png",
+    "baseline_ms": 1739.03,
+    "candidate_ms": 1571.49,
+    "values": {
+      "gold": 1049664,
+      "gem": 154,
+      "epic_perk": 1,
+      "legendary_perk": 1
+    },
+    "full_reader_parity": true
+  },
+  {
+    "file": "mission_final_155.00.jpg",
+    "baseline_ms": 749.12,
+    "candidate_ms": 747.53,
+    "values": {},
+    "full_reader_parity": true
+  }
+]

@@ -1,0 +1,6 @@
+# v1.5.0 Multi-mode journal preparation
+- Four user screenshots decoded: one Raid Completed, two Mission Completed, one Mission Failed. Static readings matched visually transcribed values in reward_multi_mode_sample_audit.json. Serum quantity 1 matched the retained quantity-2 template (score approximately .995); other 24 tiles rejected across the four frames. No runtime Serum quantity activation.
+- Gem remains three-digit only per observed data; no change to OCR lengths. Perk gates unchanged. No Mythic Vessel scanning added.
+- Journal and summary accept seven built-in family keys; conflicting family identities for a result are withheld. Failed results may carry real rewards. Runtime observer is still Female Raid only; existing terminal sample timing must be verified before expanding to other families. Custom modes excluded until validated.
+- Focused test suite: 29 passed. Python compile passed on changed modules. No Windows, independent source benchmark, full historical regression or release ZIP. No GitHub modification.
+- Next: user video of reward transition and Retry (Mission especially), Attack Raid sample if available; confirm frame freshness and coverage before enabling additional modes. Source images stay outside code repository.

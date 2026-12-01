@@ -1,0 +1,427 @@
+{
+  "scope": "development video samples; forced geometry reacquisition; single paired measurement, not Windows benchmark",
+  "samples": [
+    {
+      "seconds": 2,
+      "method": "observe",
+      "baseline": [
+        false,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 77.58,
+      "candidate_ms": 78.93
+    },
+    {
+      "seconds": 8,
+      "method": "observe",
+      "baseline": [
+        false,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 82.7,
+      "candidate_ms": 80.71
+    },
+    {
+      "seconds": 16,
+      "method": "observe",
+      "baseline": [
+        true,
+        false,
+        true
+      ],
+      "candidate": [
+        true,
+        false,
+        true
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 99.87,
+      "candidate_ms": 101.36
+    },
+    {
+      "seconds": 25,
+      "method": "observe",
+      "baseline": [
+        true,
+        false,
+        true
+      ],
+      "candidate": [
+        true,
+        false,
+        true
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 100.15,
+      "candidate_ms": 101.05
+    },
+    {
+      "seconds": 35,
+      "method": "observe",
+      "baseline": [
+        false,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 79.94,
+      "candidate_ms": 75.43
+    },
+    {
+      "seconds": 50,
+      "method": "observe",
+      "baseline": [
+        true,
+        false,
+        true
+      ],
+      "candidate": [
+        true,
+        false,
+        true
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 87.21,
+      "candidate_ms": 92.08
+    },
+    {
+      "seconds": 65,
+      "method": "observe",
+      "baseline": [
+        true,
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        true,
+        false
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 91.64,
+      "candidate_ms": 93.75
+    },
+    {
+      "seconds": 80,
+      "method": "observe",
+      "baseline": [
+        true,
+        true,
+        true
+      ],
+      "candidate": [
+        true,
+        true,
+        true
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 90.96,
+      "candidate_ms": 88.41
+    },
+    {
+      "seconds": 100,
+      "method": "observe",
+      "baseline": [
+        false,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 78.56,
+      "candidate_ms": 80.48
+    },
+    {
+      "seconds": 120,
+      "method": "observe",
+      "baseline": [
+        false,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 76.87,
+      "candidate_ms": 77.6
+    },
+    {
+      "seconds": 130,
+      "method": "observe",
+      "baseline": [
+        false,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 79.9,
+      "candidate_ms": 77.42
+    },
+    {
+      "seconds": 2,
+      "method": "observe_skills",
+      "baseline": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 79.24,
+      "candidate_ms": 80.63
+    },
+    {
+      "seconds": 8,
+      "method": "observe_skills",
+      "baseline": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 77.94,
+      "candidate_ms": 79.18
+    },
+    {
+      "seconds": 16,
+      "method": "observe_skills",
+      "baseline": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "candidate": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 125.31,
+      "candidate_ms": 114.6
+    },
+    {
+      "seconds": 25,
+      "method": "observe_skills",
+      "baseline": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "candidate": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 103.93,
+      "candidate_ms": 122.06
+    },
+    {
+      "seconds": 35,
+      "method": "observe_skills",
+      "baseline": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 84.16,
+      "candidate_ms": 76.83
+    },
+    {
+      "seconds": 50,
+      "method": "observe_skills",
+      "baseline": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 87.53,
+      "candidate_ms": 94.67
+    },
+    {
+      "seconds": 65,
+      "method": "observe_skills",
+      "baseline": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "candidate": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 95.35,
+      "candidate_ms": 91.56
+    },
+    {
+      "seconds": 80,
+      "method": "observe_skills",
+      "baseline": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 98.45,
+      "candidate_ms": 90.12
+    },
+    {
+      "seconds": 100,
+      "method": "observe_skills",
+      "baseline": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 76.31,
+      "candidate_ms": 79.1
+    },
+    {
+      "seconds": 120,
+      "method": "observe_skills",
+      "baseline": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 77.36,
+      "candidate_ms": 80.51
+    },
+    {
+      "seconds": 130,
+      "method": "observe_skills",
+      "baseline": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "candidate": [
+        false,
+        null,
+        null,
+        null
+      ],
+      "geometry_equal": true,
+      "exact": true,
+      "baseline_ms": 80.51,
+      "candidate_ms": 76.85
+    }
+  ],
+  "exact": 22,
+  "total": 22,
+  "baseline_ms": 1931.47,
+  "candidate_ms": 1933.33
+}

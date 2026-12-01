@@ -1,0 +1,28 @@
+{
+  "baseline_files": 166,
+  "missing": [],
+  "changed_since_packaged_baseline": [
+    "grid114/currency_v7.py",
+    "grid114/perks.py",
+    "grid114/reward_preview.py",
+    "grid114/reward_summary.py",
+    "guides/reward_analytics.txt",
+    "main.py",
+    "thebums_features.py"
+  ],
+  "python_files_compiled": 49,
+  "build_data_declarations_verified": [
+    "image;image",
+    "grid114\\v114;grid114/v114",
+    "grid114\\results\\currency_v7;grid114/results/currency_v7",
+    "guides;guides",
+    "updater.ps1;."
+  ],
+  "isolated_reader_initializations": 7,
+  "isolated_reader_static": {
+    "gold": 811250,
+    "legendary_perk": 1,
+    "female_serum": 2
+  },
+  "scope": "isolated source layout; not a PyInstaller build, EXE smoke test or Windows test"
+}

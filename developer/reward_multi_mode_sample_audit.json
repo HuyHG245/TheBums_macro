@@ -1,0 +1,77 @@
+{
+  "scope": "Static development review only. Female Serum from offline shadow module. Missing labels are unknown, not zero. No gameplay validation.",
+  "records": [
+    {
+      "file": "image(20261130-142047).png",
+      "sha256": "72b4497e9d6a2d6c72bc5110f4fdcdda5183627cc0b344d497fba41f9d339aec",
+      "mode": "raid_completed",
+      "expected": {
+        "gold": 783750,
+        "epic_perk": 1,
+        "legendary_perk": 1,
+        "female_serum": 1
+      },
+      "observed": {
+        "gold": 783750,
+        "epic_perk": 1,
+        "legendary_perk": 1,
+        "female_serum": 1
+      },
+      "slots": 7,
+      "source_group": "user_20261130_same_device_unverified_independence"
+    },
+    {
+      "file": "image(20261130-142158).png",
+      "sha256": "f6f3c09044c49af958d171b0885759ff179c9c1f42501857a427d046330209cb",
+      "mode": "mission_completed",
+      "expected": {
+        "gold": 1049664,
+        "gem": 154,
+        "epic_perk": 1,
+        "legendary_perk": 1
+      },
+      "observed": {
+        "gold": 1049664,
+        "gem": 154,
+        "epic_perk": 1,
+        "legendary_perk": 1
+      },
+      "slots": 6,
+      "source_group": "user_20261130_same_device_unverified_independence"
+    },
+    {
+      "file": "image(20261130-142213).png",
+      "sha256": "9b96a8f5ba7947f4e860b0e932856474c236dd2b2d02e8949c3258f87259a9d8",
+      "mode": "mission_failed",
+      "expected": {
+        "gold": 471086,
+        "gem": 154,
+        "epic_perk": 3
+      },
+      "observed": {
+        "gold": 471086,
+        "gem": 154,
+        "epic_perk": 3
+      },
+      "slots": 5,
+      "source_group": "user_20261130_same_device_unverified_independence"
+    },
+    {
+      "file": "image(20261130-142235).png",
+      "sha256": "e35e9afae676dce52a8f88264ff889f50167b6028eb07ec226fab6e3157632b2",
+      "mode": "mission_completed",
+      "expected": {
+        "gold": 1059696,
+        "gem": 154,
+        "epic_perk": 3
+      },
+      "observed": {
+        "gold": 1059696,
+        "gem": 154,
+        "epic_perk": 3
+      },
+      "slots": 7,
+      "source_group": "user_20261130_same_device_unverified_independence"
+    }
+  ]
+}

@@ -152,3 +152,11 @@ represents an original built-in action that depends on game-state detection.
   deliberately unavailable to standalone custom macros.
 - **For Outskirts Fritz:** `native look_down` is followed by `wait 1.5`, then `press ability1`,
   then `wait 1` and `spam ability4 ...`. Increase `wait 1.5` if Skill 1 is still ignored.
+
+### TinyTask recording studio (development)
+- Import TinyTask (.rec) preserves supported original 20-byte events, original timestamps and order. Unsupported input encodings are rejected rather than silently dropped. Choose the exact source desktop resolution.
+- Recording includes Retry: Yes starts at a verified result screen and lets the recording click Retry. No uses native Retry and waits for the declared cutscene/HUD marker. Native Features changes these choices, playback mode and chest policy without editing the recording.
+- Original never inserts Skip; Hybrid can stop early only with a recent confirmed result or an opted-in chest. Recovery may wait for a failed/completed raid before replaying. A warmup/recovery raid is not a normal farm result.
+- Timeline edits a copy. Step debugger is a virtual playback inspector (no real input): Step runs one event, Toggle breakpoint marks a selected event, Continue stops before a breakpoint or after 1,000 events, Reset returns to event 1. Held keys/buttons, cursor and virtual time are shown. Save copy exports .rec; reimport deliberately to use edited events. Original remains unchanged.
+- Convert resolution exports a coordinate-scaled copy, not a guarantee of equivalent HUD or camera movement. Standard foreground Windows and matching desktop/window layout required. Wheel and ambiguous relative/extended inputs remain unsupported; Windows gameplay timing still requires validation.
+- Export/Import pack checks dependencies and checksums, isolates included custom images from native templates, and never auto-runs the macro.

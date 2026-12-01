@@ -125,16 +125,17 @@ class SessionHistory:
                 payload[k]=v
         self._append_payload(payload)
 
-    def record_reward_estimate(self, session, family, mission, values):
+    def record_reward_estimate(self, session, family, mission, values, profile_family=None):
         # Explicit captured identity: a delayed observer cannot credit a newer session.
-        from grid114.session_rates import clean_values, REWARD_JOURNAL_FAMILIES
+        from grid114.session_rates import clean_values, reward_family_allowed, custom_family
         if (not isinstance(session, str) or not session or not isinstance(family, str)
-                or family not in REWARD_JOURNAL_FAMILIES or type(mission) is not int or mission <= 0):
+                or not reward_family_allowed(family,profile_family) or type(mission) is not int or mission <= 0):
             return
         payload = {'time':dt.datetime.now(dt.timezone.utc).isoformat(),
                    'kind':'reward_estimate','session':session,'family':family,'mission':mission}
         amounts=clean_values(values)
-        if family != 'Female Raid':amounts.pop('female_serum',None)
+        if custom_family(family):payload['profile_family']=profile_family
+        if (profile_family if custom_family(family) else family) != 'Female Raid':amounts.pop('female_serum',None)
         payload.update(amounts)
         self._append_payload(payload)
 
@@ -152,7 +153,7 @@ class SessionHistory:
         self.session_id=uuid.uuid4().hex[:16]
         self.family=family
         profile=profile if isinstance(profile,dict) else {}
-        allowed=('analytics_enabled','profile_signature','preset_name','configured_modifiers')
+        allowed=('analytics_enabled','profile_signature','preset_name','configured_modifiers','macro_digest','native_profile')
         self.record('session_started',**{k:profile[k] for k in allowed if k in profile})
         return self.session_id
 

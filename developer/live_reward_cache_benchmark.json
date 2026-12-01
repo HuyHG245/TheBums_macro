@@ -1,0 +1,36 @@
+[
+  {
+    "file": "image(20261130-133404).png",
+    "cold_ms": 1975.4,
+    "cached_ms": 176.1,
+    "uncached_perk_ms": 209.1,
+    "values": {
+      "gold": 379500,
+      "epic_perk": 2,
+      "legendary_perk": 1,
+      "mythic_perk": 1
+    }
+  },
+  {
+    "file": "image(20261130-134805).png",
+    "cold_ms": 1332.9,
+    "cached_ms": 131.5,
+    "uncached_perk_ms": 170.1,
+    "values": {
+      "gold": 811250,
+      "epic_perk": 2,
+      "mythic_perk": 1
+    }
+  },
+  {
+    "file": "stats-17cd64f3d6204085.png",
+    "cold_ms": 2433.9,
+    "cached_ms": 178.5,
+    "uncached_perk_ms": 246.6,
+    "values": {
+      "gold": 925408,
+      "gem": 156,
+      "epic_perk": 2
+    }
+  }
+]

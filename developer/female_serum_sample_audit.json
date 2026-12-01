@@ -1,0 +1,29 @@
+{
+  "source_image": "image(20261130-114132).png",
+  "image_resolution": [
+    1920,
+    1080
+  ],
+  "observed_serum_quantity": 2,
+  "old_template": {
+    "score": 0.3967,
+    "location_in_roi": [
+      819,
+      146
+    ]
+  },
+  "new_template": {
+    "score": 1.0,
+    "location_in_roi": [
+      614,
+      436
+    ]
+  },
+  "new_template_bbox_xyxy": [
+    1132,
+    608,
+    1180,
+    656
+  ],
+  "notes": "Single positive still image only; not an independent false-positive or live-gameplay benchmark."
+}

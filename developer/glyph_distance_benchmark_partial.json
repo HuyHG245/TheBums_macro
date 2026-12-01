@@ -1,0 +1,60 @@
+{
+  "status": "six completed cases transcribed from stdout; seventh case timed out; no result claimed",
+  "method": "two cold repetitions, alternating order, currency OCR only, including both brightness variants when first passed",
+  "rows": [
+    {
+      "file": "image(20261130-142047).png",
+      "crops": 1,
+      "baseline_ms": 1495.64,
+      "candidate_ms": 1341.36,
+      "hits": 2282,
+      "misses": 13546,
+      "exact_parity": true
+    },
+    {
+      "file": "image(20261130-142158).png",
+      "crops": 2,
+      "baseline_ms": 1585.74,
+      "candidate_ms": 1308.34,
+      "hits": 4154,
+      "misses": 11084,
+      "exact_parity": true
+    },
+    {
+      "file": "image(20261130-142213).png",
+      "crops": 2,
+      "baseline_ms": 1770.95,
+      "candidate_ms": 1598.95,
+      "hits": 3710,
+      "misses": 15522,
+      "exact_parity": true
+    },
+    {
+      "file": "image(20261130-142235).png",
+      "crops": 2,
+      "baseline_ms": 1633.4,
+      "candidate_ms": 1323.42,
+      "hits": 4429,
+      "misses": 11167,
+      "exact_parity": true
+    },
+    {
+      "file": "mission_initial_0.00.jpg",
+      "crops": 2,
+      "baseline_ms": 1237.66,
+      "candidate_ms": 1111.7,
+      "hits": 1860,
+      "misses": 11746,
+      "exact_parity": true
+    },
+    {
+      "file": "mission_final_155.00.jpg",
+      "crops": 1,
+      "baseline_ms": 537.44,
+      "candidate_ms": 528.95,
+      "hits": 120,
+      "misses": 5853,
+      "exact_parity": true
+    }
+  ]
+}
