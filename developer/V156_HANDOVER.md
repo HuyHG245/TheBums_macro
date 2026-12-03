@@ -1,0 +1,5 @@
+# v1.5.6 — Session Explorer test candidate
+
+Baseline: v1.5.5 Performance Diagnostics test candidate. Additive local Session Explorer in Settings > Session Analytics. Filter mode, last 7/30 days and complete histories; selected/all filtered row summary. Use recorded outcomes and valid closed durations only for per-hour counts. Separate unknown amounts from recorded zero; preserve reward coverage and exclude conflicting estimates. Export user-triggered anonymized CSV without raw logs, timestamps, internal session IDs or custom macro filenames. No writes to the session journal or changes to models, gameplay logic, webhooks or Auto Modifier. Complete history means valid start/end and consistent mode, not a claim every outcome was observed.
+
+Validation: 482 passed, 8 skipped, zero failures/errors in 26.24 s; 490 tests verified by JUnit. 13 new tests. Full summary and XML produced although tool subsequently reported timeout; process exit status not captured. Session Explorer created and mapped under Tk/Xvfb at 1050x700 with empty and populated histories. No Windows/Roblox validation. Private fixtures used for regression and excluded from source ZIP.

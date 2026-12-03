@@ -1,0 +1,9 @@
+# Performance and Display Check (v1.5.5)
+
+Open Settings > Roblox > Performance and Display Check. The screen shows detected game window size, display scaling, monitors, background image reuse counters and the latest known numeric timing entries from the existing Female Raid log. Guidance is advisory only; your performance mode and resolution settings do not change.
+
+For the optional speed test, stop the running macro first. Pick an included recognition picture and a saved screenshot. The app warms up OpenCV once, measures nine repeated matches on the same image and reports median, 95th percentile, maximum and the match score. Repeated scores and locations are checked for consistency. This measures only matching latency, not screenshot capture, foreground checks, loading, input, production detector decisions or total macro performance. A high match score is not a probability of correctness.
+
+The worker checks cancellation between samples and performs no mouse, keyboard, live capture or network actions. The export is numeric JSON; screenshot data, selected file paths and raw logs are not included. If the screenshot is large or no template fits, the test refuses the workload.
+
+No changes to existing Eco/Balanced/Fast scheduling, OpenCV thresholds, AI models or adaptive resolution click translation. Real Windows display and device testing is still required.

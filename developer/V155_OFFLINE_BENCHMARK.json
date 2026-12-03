@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "workload": "saved_image_exact_size_template_match",
+  "screen_size": [
+    1920,
+    1080
+  ],
+  "picture_size": [
+    76,
+    30
+  ],
+  "timing": {
+    "count": 9,
+    "mean_ms": 164.31854066649976,
+    "p50_ms": 160.46376900067116,
+    "p95_ms": 193.83965199995146,
+    "max_ms": 193.83965199995146
+  },
+  "match_score": 0.427274227142334,
+  "stable_result": true,
+  "limits": "One saved screenshot; excludes screen capture, input, scheduling, runtime scaling and full detector pipeline."
+}

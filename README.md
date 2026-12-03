@@ -1,10 +1,35 @@
 # The Bums Macro
 
+**v1.5.4 cumulative reconnect stability candidate (December 3, 2026):** supersedes the development candidate v1.5.14 and includes the Female Raid CREATE recovery checkpoint. The selected Female detail heading and CREATE button are jointly verified; a visible list card alone no longer authorizes a rewind to a previously confirmed Female selection. Shared input, legacy detectors, adaptive navigation, Home/Game Page and VN popup recovery are retained. This is a renumbered cumulative build, not the earlier Advanced Macro Studio v1.5.4 archive. Manual installation is required when switching from a higher-numbered development candidate; disable automatic updates during testing. Windows end-to-end verification remains pending. See `developer/FEMALE_CREATE_RECOVERY_HANDOVER.md`.
+
+**v1.5.14 Shared Input & Chest Recovery test candidate:** ordinary Reconnect navigation and Custom Macro use the same positioned click helper (move, 80 ms settle, 1 px nudge, 50 ms settle, dispatch). Verified chest OPEN/FINISH, coordinate chest bursts, modifier controls, native recording Retry, VN popup and legacy navigation also share the input primitives. Retain specialized pacing, window/pointer guards, and visual transition checks. Selected menu steps can retry sooner only if the old control remains visible and the next screen is absent. Female Raid waits the full bounded chest detection period rather than declaring the optional second OPEN unavailable after two seconds. Paid chest dispatch remains capped at one attempt; disappearance is not independent proof of reward receipt. See `developer/V1514_SHARED_INPUT.md`. Windows gameplay verification remains required.
+
+**v1.5.13 Connection Recovery & CODES Hover test candidate:** recognizes verified Connection Failed / Cancel+Retry dialogs (including Error 2) and selects Cancel immediately, then reuses verified Home / Game Page / Slot A navigation. Adds an optional real hovered CODES template in the existing central menu region; legacy templates and edge recognition remain intact. The VIP Servers input and Generate remain distinct from the right-side Redeem panel. Includes the v1.5.12 reconnect test controls and fast click path. Windows input and overnight reliability remain unverified. See `developer/V1513_CONNECTION_RECOVERY.md`.
+
+**v1.5.12 Reconnect Screen Verification test candidate:** verifies the current screen before starting Slot A navigation, supports the Error 277 samples with additive dialog/word recognition, and provides manual reconnect tests from Game Page or Slot A. Test controls are under Recovery > Reconnect > Image Recognition; default stops before START, optional START does not run combat. Verified stalled Leave uses the same immediate guarded click as ordinary image navigation. VN popup, coordinate mode, modifiers and gameplay retain their existing safeguards. See `developer/RECONNECT_ENTRY_GATE_WORKING.md` for the prior working-source checkpoint. Windows validation is still required.
+
+**v1.5.11 Fast Reconnect Click test candidate:** foreground image-navigation uses pre-verified targets, immediate move/click dispatch with cursor/window and pause/stop checks, then existing visual transition verification. CODES verifies Generate and button position before moving, not while hovering. Universal disconnect and stalled Leave safety paths, Coordinate Recognition and gameplay inputs are unchanged. Windows click delivery remains unverified. See `developer/V1511_FAST_RECONNECT_CLICK.md`.
+
+**v1.5.10 CODES navigation hotfix candidate:** dedicated CODES click with cursor settling, fresh target verification, color-independent glyph fallback, and protection against clicking again when Generate is visible. Offline verified; real hover and Windows input still require validation.
+
+**v1.5.9 private server code hotfix candidate:** additive, Generate-anchored blank-code recognition, separate typing/verification status, and pause/deadline protection. See `developer/V159_PS_CODE_HOTFIX.md`. Actual reported Windows freeze not yet reproduced.
+
+
+**v1.5.8 reconnect resilience candidate:** Adds recognition of outlined disconnect buttons, short observation of incomplete dialogs and a bounded extra attempt for a single recovery button. Image Reconnect re-arms after verified success without the former foreground cooldown. Existing recognition and navigation remain in place. See `developer/V158_RECONNECT_RESILIENCE.md`. Windows playtest remains required.
+
+**v1.5.7 Release Readiness test candidate (not a stable release):** cumulative v1.5.3–v1.5.6 source with developer-only archive integrity checks and a Windows validation checklist. No Windows EXE has been built or published. See `developer/V157_HANDOVER.md`.
+
+**v1.5.6 Session Explorer test candidate:** read-only session filtering, record-quality flags, selected-session summary with reward coverage and anonymized CSV export. Existing session journal and reward estimators are not modified. See `guides/session_explorer.txt`.
+
+**v1.5.5 Performance & Compatibility Diagnostics test candidate:** read-only display guidance, recent measured stage timings and optional saved-image recognition benchmark with median, 95th percentile and maximum latency. No runtime thresholds or scheduling changes. See `guides/performance_check.txt`.
+
+**v1.5.4 Advanced Macro Studio test candidate:** visual top-level action editing using the existing parser, input-free script test, pause points, local version snapshots, required pictures and offline screenshot preview. See `guides/advanced_macro_studio.txt`. Existing runtime and reconnect behavior retained. Windows gameplay and standalone build remain unverified.
+
 **Windows source · Setup · Build · Update**
 
 The Bums Macro is an independent keyboard/mouse automation application for Roblox: Attack on Titan Revolution. It is not affiliated with Roblox or the game. Use it in accordance with applicable game rules.
 
-> **Status:** v1.5.2 source test candidate (not a GitHub release); Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
+> **Status:** v1.5.4 cumulative source test candidate (not a GitHub release); Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
 
 ## Unified Settings & Modifier Refinement — DEVELOPMENT TEST ONLY
 
@@ -27,7 +52,7 @@ The supplied Mission/Attack/Female menu recording revealed a scrollable list. Th
 - Image Recognition is the default reconnect method. Shared UI templates from the supplied samples are included in every source distribution/build, and image mode requires no user screenshots or coordinate setup. Public/Gamepass modes do not require a PS Code; PS Code mode requires the user's own code. Reconnect remains opt-in. Previously calibrated Legacy setups and explicit method choices are preserved; unused legacy defaults migrate to Image Recognition. Shiki/custom routes not supported by Image Recognition can still use Legacy.
 - Unicode-safe template loading, compact-resolution detection and anchored Roblox VN popup handling. Known issues: Auto Modifier is not stable; keep profiles off unless testing. Reward Analytics remains beta; exact Discord UI icons are not yet bundled. Windows click reliability and updater/EXE validation remain pending.
 
-## Quick start — TheBumsMacro_v1.5.2 source
+## Quick start — source test candidate
 
 **v1.5.0 candidate:** Optional user-facing OpenCV Reward Analytics estimates, using existing glyph/panel/icon assets. No PyTorch requirement for this path; no new capture, scan acceleration or synchronous reward processing. Gem disabled pending positive label evidence; estimates are explicitly not confirmed totals. See guides/reward_analytics.txt. Independent label/quantity benchmark and Windows test remain pending.
 

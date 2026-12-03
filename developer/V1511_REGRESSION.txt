@@ -1,0 +1,24 @@
+Group 1 exit 0
+........................................................................ [ 21%]
+....................................................ss.................. [ 43%]
+....................................................s................... [ 64%]
+...........................................s............................ [ 86%]
+............ss................................                           [100%]
+=========================== short test summary info ============================
+SKIPPED [2] developer/tests/test_compact_projection.py:36: private video not distributed
+SKIPPED [1] developer/tests/test_movement_recording_followup.py:61: private sample not distributed
+SKIPPED [1] developer/tests/test_recording_debugger_followup.py:36: Maintainer private sample not distributed
+SKIPPED [2] developer/tests/test_recording_start_hotfix.py:27: private maintainer video not bundled
+328 passed, 6 skipped in 14.64s
+
+Group 2 exit 0
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+........................................................s.....s......... [ 87%]
+..............................                                           [100%]
+=========================== short test summary info ============================
+SKIPPED [1] developer/tests/test_v152_recovery.py:127: Maintainer recording intentionally not bundled
+SKIPPED [1] developer/tests/test_v152_recovery.py:188: Maintainer recording intentionally not bundled
+244 passed, 2 skipped in 20.82s
+
+Total: 572 passed, 8 skipped, 0 failed.

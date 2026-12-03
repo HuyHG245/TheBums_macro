@@ -1,0 +1,8 @@
+v1.5.4 cumulative candidate: offline regression, Python 3.13.5, OpenCV 4.13.0.
+39 test files, three disjoint groups, all exit code 0.
+Group 1: 211 passed, 2 skipped in 14.78s.
+Group 2: 201 passed, 4 skipped in 5.23s.
+Group 3: 237 passed, 2 skipped in 14.55s.
+Total: 649 passed, 8 skipped, 0 failed; 34.56s summed pytest runtime.
+Private fixture screenshots used locally, not distributed. Windows/Roblox end-to-end and overnight stability not established.
+Version renumbered from development candidate v1.5.14 as requested; manual installation recommended, auto-update disabled for testing.

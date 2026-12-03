@@ -1,0 +1,9 @@
+# v1.5.11 — Fast Reconnect Click
+
+User reported CODES hovered without activating. The exact Windows failure is not reproduced offline. v1.5.10 added a longer settle delay and visual reacquisition while hovered; this candidate changes dispatch rather than loosening any image thresholds.
+
+- Keep all prior detectors, hover glyph fallback, legacy click_middle and click_codes_verified helpers. Use the new fast helpers only for foreground Windows image reconnect navigation. No deliberate sleep or nudge between move and click; these are sequential input calls, not an atomic Windows event. Check pause, stop, total route budget, actual pointer, Roblox focus/hit target and screen mapping before input. Existing foreground input proxy still guards each input call.
+- CODES obtains fresh pre-move evidence and suppresses the click if Generate is already present. Once moving starts, it does not reacquire the hovered template. Other ordinary controls use the fresh match supplied by the existing flow. Existing post-click screen verification, bounded retry, Adaptive Scanner, PS Code typing and Modifier/START checks remain in place.
+- Keep the special Universal Detector/OCR click path, stalled Leave and non-foreground behavior unchanged. Coordinate Reconnect and ordinary gameplay clicks unchanged. No new automatic move-away action on retry; existing CODES edge detector and verified retry logic remain available.
+- Thirty new offline tests; 99 focused tests passed (includes older tests). Full disjoint regression: 328 passed/6 skipped and 244 passed/2 skipped, each exit 0. Skips require private videos/recordings. A prior full run timed out before a final summary and is not counted. Private validation fixtures excluded from package.
+- No measured Windows latency or proof of in-game delivery. User-visible input rejection logs distinguish dispatch failures from transition failures. No GitHub update.

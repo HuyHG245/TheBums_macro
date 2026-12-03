@@ -1,0 +1,56 @@
+[
+  {
+    "fixture": "mission84.png",
+    "size": [
+      1080,
+      1920
+    ],
+    "median_ms": 110.087,
+    "observation": null
+  },
+  {
+    "fixture": "modifier.png",
+    "size": [
+      1079,
+      1919
+    ],
+    "median_ms": 110.19,
+    "observation": null
+  },
+  {
+    "fixture": "raid363.png",
+    "size": [
+      1080,
+      1920
+    ],
+    "median_ms": 103.813,
+    "observation": null
+  },
+  {
+    "fixture": "raid364.png",
+    "size": [
+      1080,
+      1920
+    ],
+    "median_ms": 109.423,
+    "observation": null
+  },
+  {
+    "fixture": "serum1.png",
+    "size": [
+      1080,
+      1920
+    ],
+    "median_ms": 105.108,
+    "observation": null
+  },
+  {
+    "fixture": "serum2.png",
+    "size": [
+      1080,
+      1920
+    ],
+    "median_ms": 115.666,
+    "observation": null
+  }
+]

@@ -1,0 +1,1290 @@
+{
+  "schema": 1,
+  "version": "1.5.4",
+  "files": {
+    ".gitignore": {
+      "bytes": 2219,
+      "sha256": "a1306e67d80d72d39b8e6655a08cfa8a5b147117b20a6faa207c92da78026a51"
+    },
+    "README.md": {
+      "bytes": 30545,
+      "sha256": "ef8a2c9022f8ec78327726e4e717bfcfb7e411a5b9fcaa6a205899cd4870a5ff"
+    },
+    "V1.5.1_VALIDATION.txt": {
+      "bytes": 321,
+      "sha256": "d332a6dce75496a77f071c61f4d10792a8ef28b526473db137cea668f070f4b1"
+    },
+    "V152_DEVELOPMENT_STATUS.md": {
+      "bytes": 12335,
+      "sha256": "b2c80152151e30bd9de8b7edd1383dc38a79aaf0bb20ff9eb4923a64aa181120"
+    },
+    "WINDOWS_TEST_GUIDE.txt": {
+      "bytes": 19180,
+      "sha256": "322f6ce9caaefe7e147445ce387195ad915e5b7a6ce9ca0015871540c7f542fb"
+    },
+    "build.bat": {
+      "bytes": 4182,
+      "sha256": "913da69d25a868d2ba3f6847ebf83dc0121263f14826f42c81a4fa316270cc3f"
+    },
+    "developer/BUFF_COOLDOWN_VIDEO_HANDOVER.txt": {
+      "bytes": 1738,
+      "sha256": "3187e1a9c7713a784b52d2e744bc3728d36290980ceab2c5d9a09c7ecd1d7549"
+    },
+    "developer/FEMALE_CREATE_RECOVERY_HANDOVER.md": {
+      "bytes": 1623,
+      "sha256": "65e844923849ab54cfc2bd4f1b64092c81c359e889deb42a50689355ed698bb4"
+    },
+    "developer/HYBRID_ADAPTIVE_RECONNECT_V153.md": {
+      "bytes": 2976,
+      "sha256": "8caad49b04e4ab7abbc5d4373a0011e14cbba25cee9fc8a7ca391b683a7cd5ca"
+    },
+    "developer/RECONNECT_ENTRY_GATE_WORKING.md": {
+      "bytes": 2370,
+      "sha256": "7ffb5760aa7559c5d909f37e7e02faa5947546de96fcf8647ce567b28c5e54cc"
+    },
+    "developer/ROADMAP_V1_5_7.txt": {
+      "bytes": 2220,
+      "sha256": "e9a0a8040d9821900bd77c40cfdc4aa28824f7bf3311c58d6b84c4a02768edc5"
+    },
+    "developer/UNIVERSAL_RECONNECT_V153.md": {
+      "bytes": 1625,
+      "sha256": "53c234e7aa48bec88fc44d77ed9fa8a7d80266bd271fc8eb852df710f85c8476"
+    },
+    "developer/V1510_CODES_HOVER_HOTFIX.md": {
+      "bytes": 1546,
+      "sha256": "fe4f003038ce5fae3be3064218e79c580f0e8abfadcdbccbc6d308312f65373f"
+    },
+    "developer/V1510_REGRESSION.txt": {
+      "bytes": 806,
+      "sha256": "a5814a9a03d5fdad6985121f7dec657f8d4e258c25d1728ac939a070697026b0"
+    },
+    "developer/V1511_FAST_RECONNECT_CLICK.md": {
+      "bytes": 1909,
+      "sha256": "0148285e3c7fe9e5fe43ac0c21c7e49705f8dd73eb7d2209b1efa349874a1ae0"
+    },
+    "developer/V1511_REGRESSION.txt": {
+      "bytes": 1620,
+      "sha256": "18902570a073eba2fcd3b718e2031203c27e7334ea1e39a66f62b07138264326"
+    },
+    "developer/V1512_RECONNECT_SCREEN_VERIFICATION.md": {
+      "bytes": 974,
+      "sha256": "219a3c579d0db6601461267c1283eee3c5d6cb14d2bf6337c0c2c83ce27dc636"
+    },
+    "developer/V1513_CONNECTION_RECOVERY.md": {
+      "bytes": 1473,
+      "sha256": "b312e58ea0fe8ab0c207e4519958bfb37c69f310aa867371f126e7f6e2571689"
+    },
+    "developer/V1514_SHARED_INPUT.md": {
+      "bytes": 2446,
+      "sha256": "5039f969f66ad43d75c6cc5d56a5383572257aa1f92bb54388a214ea7ffc5e0f"
+    },
+    "developer/V154_CUMULATIVE_REGRESSION.txt": {
+      "bytes": 590,
+      "sha256": "0e0d1be20928874cf40cdc7f0830adbab863008906cfc35a6ff4f8a1d3a8db7a"
+    },
+    "developer/V154_HANDOVER.md": {
+      "bytes": 1858,
+      "sha256": "e177aab0e64c92cabdc70cca0b2ca3238bc2e3d0e6eb85f031b5ffd725f905a7"
+    },
+    "developer/V154_REGRESSION.txt": {
+      "bytes": 592,
+      "sha256": "74ee2428ee596fc4b484b5994e445867858aa76ada4f20fa3c6acf3e4022abe8"
+    },
+    "developer/V155_HANDOVER.md": {
+      "bytes": 1426,
+      "sha256": "6b8fffbf25bc9fe235256b9c96266a000dbbc46adbae5c8b21b0a0f2e11f2629"
+    },
+    "developer/V155_OFFLINE_BENCHMARK.json": {
+      "bytes": 512,
+      "sha256": "fda01a9fb2592b2116b5b9a7d33b378814ca229383607880ab3a99bfd242c2e5"
+    },
+    "developer/V155_REGRESSION.txt": {
+      "bytes": 592,
+      "sha256": "7fd438fb37178e580e39f988fb6e185697699edcf1257deab00f6d31f38bb33e"
+    },
+    "developer/V156_HANDOVER.md": {
+      "bytes": 1164,
+      "sha256": "46731fec9f2ec01c4e8a61bbb5dffa6ed92ed16aae1900888cf2d25f97d4ebc5"
+    },
+    "developer/V156_REGRESSION.txt": {
+      "bytes": 592,
+      "sha256": "7662407b1c5abf8aa8019d298eeda8cdfcd8c9cc479d7dda7256a083ad52e171"
+    },
+    "developer/V157_HANDOVER.md": {
+      "bytes": 3462,
+      "sha256": "bc3470eddd89509ab90e4e0fbfe0580d379054219a31d7e0a6b58f1c5462d2d7"
+    },
+    "developer/V157_REGRESSION.txt": {
+      "bytes": 672,
+      "sha256": "8bc66bd89bcadd2fd9e04d52952db51b2e96e3e0f17a78838598500f9701f1e6"
+    },
+    "developer/V158_RECONNECT_BENCHMARK.json": {
+      "bytes": 2137,
+      "sha256": "2dd7d583f480e94e096967ff4569a889c4344a167366677a956cb1c4bfeb1fe5"
+    },
+    "developer/V158_RECONNECT_RESILIENCE.md": {
+      "bytes": 2527,
+      "sha256": "e3a8a6f5ccfee8642e9c3dca51532b173acb75ae1584797db12a1c8f5f15384a"
+    },
+    "developer/V158_REGRESSION.txt": {
+      "bytes": 689,
+      "sha256": "64bde71afe709a82751e7ec21cefddbf6df4aaa7d4dbe8fbe77a90bff172a99a"
+    },
+    "developer/V159_PS_CODE_HOTFIX.md": {
+      "bytes": 1536,
+      "sha256": "ff001b68b0867c7aedd03113c9ec6ff88e2bf9b3d83008720acec65734f91f87"
+    },
+    "developer/V159_REGRESSION.txt": {
+      "bytes": 689,
+      "sha256": "5ac38b4edbc01a61f6deb95d0c0312998db4f7e15be40047cfb632a59ad1602f"
+    },
+    "developer/adaptive_reconnect_scan_benchmark.json": {
+      "bytes": 800,
+      "sha256": "d32353e2ee81c63d4d87eab99a87951af4fefc5568f99bd7914aa6fdbfc86be5"
+    },
+    "developer/bench_glyph_distance.py": {
+      "bytes": 2114,
+      "sha256": "0da0ed3e89e1e2eb755055e342e59ed55336f1467e29015406ef0294089071a7"
+    },
+    "developer/bench_hud_cache.py": {
+      "bytes": 2555,
+      "sha256": "0a5b2eebb9de9cc03594ea627d581bfa0f3be0a4eb8d23faecdcdd3bd34589be"
+    },
+    "developer/check_hybrid_model.py": {
+      "bytes": 2782,
+      "sha256": "b55e2c02fb36ea4b00d1b6fe000b587ffa29a7baf34cd9c7456fb0cfb4a8e52d"
+    },
+    "developer/connection_failed_error2_handover.md": {
+      "bytes": 1367,
+      "sha256": "a314fb2a29d4eaf7bed3eaa2ba9a849398ac2c668a7233efb488c7d7f1983c4b"
+    },
+    "developer/female_serum_sample_audit.json": {
+      "bytes": 505,
+      "sha256": "a2d16a1943bd425495b6cd8187e6f5e3a0005504485b743e7cb0e1722f7fa701"
+    },
+    "developer/female_serum_sample_notes.md": {
+      "bytes": 921,
+      "sha256": "7ea3278c50149129003042bbbf7fbf850765c335a314d62a5f630ac3fc0100c3"
+    },
+    "developer/glyph_distance_benchmark_partial.json": {
+      "bytes": 1474,
+      "sha256": "726cd9c8d8c234c0cca2a872dbf12a275b06eab41cfd4af2d001e44a48930e0e"
+    },
+    "developer/glyph_full_reader_parity.json": {
+      "bytes": 406,
+      "sha256": "eb97730c0e080c76e87e21907a39411c1a16f4bb424857ad1893935b10db32e7"
+    },
+    "developer/hud_cache_video_parity.json": {
+      "bytes": 7458,
+      "sha256": "16c28bc57e5e1a40ecc2bbc43a0b161c387e346a967ba20ab50eaa538a27665e"
+    },
+    "developer/live_reward_cache_benchmark.json": {
+      "bytes": 677,
+      "sha256": "fb58baa56934a025bee869e2385d593772608497787d47bcf47304b540eea74d"
+    },
+    "developer/live_reward_handover.md": {
+      "bytes": 1654,
+      "sha256": "9a85192854283a781d47f9e3621608ab986a1690d7121f088341527f45bc50ca"
+    },
+    "developer/reconnect_stall_30s_handover.md": {
+      "bytes": 845,
+      "sha256": "73063d240a1bfcf6e83e92e378a8b9621a539c7ce00914e04ab333fcda5fdba9"
+    },
+    "developer/release_preflight.py": {
+      "bytes": 7699,
+      "sha256": "aebaef2b195e7f903d94f0af03a38fa9e0310256999a4c511c647f9d332976a6"
+    },
+    "developer/reward_integration_milestone_handover.md": {
+      "bytes": 5327,
+      "sha256": "cfa3a9c1ed00e655caf398450ed5e32385bea34fde8652704c65ffc0517e0494"
+    },
+    "developer/reward_milestone_replay.py": {
+      "bytes": 4824,
+      "sha256": "3ab6632b645808b623a6f09546c40a0c3acb0c76e588942d8b3f55ea669d2062"
+    },
+    "developer/reward_milestone_replay_results.json": {
+      "bytes": 15578,
+      "sha256": "fab1e1b01dce02b046b0a6358987598e204687d1a4a4d7432cd221a2d5879569"
+    },
+    "developer/reward_multi_mode_handover.md": {
+      "bytes": 1256,
+      "sha256": "4273bddcf0962397a430b6a58f5105549b800c7a9f27e91a35a94315ad6d245d"
+    },
+    "developer/reward_multi_mode_sample_audit.json": {
+      "bytes": 2139,
+      "sha256": "be71a8f243a00117bad5b82c860bd470601b267d9de6a75b07d1a41e3d659db5"
+    },
+    "developer/reward_ocr_observer_handover.md": {
+      "bytes": 1858,
+      "sha256": "210055e83ca6cfcd8505277b819c65c29c21e015d2202c8e37e4e7156a7a7974"
+    },
+    "developer/reward_paced_replay.py": {
+      "bytes": 2666,
+      "sha256": "4e628f5831df0b39e4b78915dc11511634b9af920827fe079e1fef64fd13ff24"
+    },
+    "developer/reward_paced_replay_results.json": {
+      "bytes": 2147,
+      "sha256": "4dc6797c17a23346b274ea99c32bf80571ac23d6e190d6ac2c4b8bf926c2ae9a"
+    },
+    "developer/reward_shadow_audit.md": {
+      "bytes": 1866,
+      "sha256": "74f2f498b0dfe64f1f299d2c03e8abdee105ce7e70f6c78facafba3e8c93442f"
+    },
+    "developer/reward_shadow_review.py": {
+      "bytes": 2510,
+      "sha256": "618395f3fb657617c4eef45f471c35d4ea17186e8339417e8d63ae6ff7dccc24"
+    },
+    "developer/reward_stability_handover.md": {
+      "bytes": 4790,
+      "sha256": "57ae8c4778899a4bf7a84d71c39d0c4d89d856222a185c89a8c9f4ef6dc4df47"
+    },
+    "developer/reward_stability_preflight.json": {
+      "bytes": 755,
+      "sha256": "3a97b976694a15290a30b8e2c52d069e9913fc44789cd2e927fb9c9e2602b106"
+    },
+    "developer/reward_video_consensus.py": {
+      "bytes": 1697,
+      "sha256": "2b90b20cadd716da91d1f37854582301bbbcb95e2eb5512802359a9025e16b19"
+    },
+    "developer/reward_video_replay_handover.md": {
+      "bytes": 1990,
+      "sha256": "f49e73696517178a81a2d67554b9fa01f44a89ccd7bb4c0a153fab4343434750"
+    },
+    "developer/serum_quantity_shadow.py": {
+      "bytes": 881,
+      "sha256": "400c174db53a75f480077b53a537ac1255f896d2fd4977fe862e4dda847068b2"
+    },
+    "developer/serum_quantity_shadow_sample.json": {
+      "bytes": 671,
+      "sha256": "21056b62b7b556d94d52618fd302d5557173bdb97bdba5f37c2667007589e4d7"
+    },
+    "developer/session_reward_rates_handover.md": {
+      "bytes": 2032,
+      "sha256": "5d2c0deab6a381697d2aadb6bc87bbd6776293792ec01aff5bf4221c7031d5af"
+    },
+    "developer/tests/test_adaptive_reconnect.py": {
+      "bytes": 12019,
+      "sha256": "f6e363b1e5e27ad93e3deb52be20d5c3204449c416234725d26157847a2fcf8d"
+    },
+    "developer/tests/test_backwards_movement.py": {
+      "bytes": 2587,
+      "sha256": "4a827c82c8e00bbc63e05b73c044da99eff78d8f27fdef4503b5faa01460e595"
+    },
+    "developer/tests/test_buff_compact_reconnect.py": {
+      "bytes": 9329,
+      "sha256": "12fbd75ddfe7f59def1a00168111fa13212437465a062b73414587c6919b2874"
+    },
+    "developer/tests/test_codes_hover_v1510.py": {
+      "bytes": 3770,
+      "sha256": "23dad14216713fd2bd26a9726ec5d104b8d1387283b65c8dc9bf31b7e903f4df"
+    },
+    "developer/tests/test_codes_real_hover.py": {
+      "bytes": 2064,
+      "sha256": "47e9df02f0b651e4fc6f6f1a2e4762209d94c70395d6e8629ebc1dd943e37a29"
+    },
+    "developer/tests/test_compact_projection.py": {
+      "bytes": 2540,
+      "sha256": "3598564d7ed87363babd8b77e40bb0cb935cd0aefaf60abfb9d4075d064a3d17"
+    },
+    "developer/tests/test_config_followup.py": {
+      "bytes": 3855,
+      "sha256": "cb7cbb97032290b094327855b0f54c55c755fbc0bf5de471a5f467e8fcf9110b"
+    },
+    "developer/tests/test_connection_failed_error2.py": {
+      "bytes": 3017,
+      "sha256": "c5ca5c7232e88ab6818a54f8c60e12051aa5df3ce34604d3419ce12dde09b2b0"
+    },
+    "developer/tests/test_fast_reconnect_click_v1511.py": {
+      "bytes": 5717,
+      "sha256": "269edb8d19a1b746427b7802ecdd08ffe4b8b4006b9370a3a324243d7316ca01"
+    },
+    "developer/tests/test_female_create_recovery.py": {
+      "bytes": 2267,
+      "sha256": "bb6db48d11080c5c84a04d7e50798253b91ff4e1631f5ab801ac0de75b7418ad"
+    },
+    "developer/tests/test_female_priority_435.py": {
+      "bytes": 2310,
+      "sha256": "95db01cd6cb261e5b4fe6576039c485fddb0c53db68c67bfbdc2f575d971304f"
+    },
+    "developer/tests/test_glyph_distance.py": {
+      "bytes": 2333,
+      "sha256": "432d2c3542e0dcc694bdcb361e6a6739ebc5f421bb9abf5b08cd0a07e59cf128"
+    },
+    "developer/tests/test_live_reward_cache.py": {
+      "bytes": 3008,
+      "sha256": "ac711463e22accbe84c5124b79d17ccc83268c8000f88985a0c64411f26c8ec8"
+    },
+    "developer/tests/test_movement_recording_followup.py": {
+      "bytes": 8421,
+      "sha256": "e62281b1e2af3f3f58ea3b29ff1b32bb903cd79d9ef39c1499d3446719ceae42"
+    },
+    "developer/tests/test_performance_v155.py": {
+      "bytes": 1986,
+      "sha256": "8cacb215dd02c3ce9f1308999b9f958d44aaa93740c9ce15d4a60a1dbf5cb751"
+    },
+    "developer/tests/test_ps_code_hotfix_v159.py": {
+      "bytes": 2487,
+      "sha256": "dbc26a29479c5b31c24eef2bd5ee73e01703782ddc276bfccc88613f7656f4b7"
+    },
+    "developer/tests/test_reconnect_entry_gate.py": {
+      "bytes": 7186,
+      "sha256": "11a3a0f6412473393c32922723b8c792467a6b957fc497aa27ee40006033d91d"
+    },
+    "developer/tests/test_reconnect_late_transition.py": {
+      "bytes": 1383,
+      "sha256": "d8c28571f7432b400ca983f41649018d7f86627a6fffeee0b2401fc7ee430798"
+    },
+    "developer/tests/test_reconnect_resilience_v158.py": {
+      "bytes": 3968,
+      "sha256": "cbb7c5c1a2a09f8572f8272489af5c560eacd376e9cc5addfbf9a0632923210a"
+    },
+    "developer/tests/test_reconnect_stall_30s.py": {
+      "bytes": 3192,
+      "sha256": "01e10645e73f939f0f09dac390d390db4021afc24eaa69540611b4cbc1ae666c"
+    },
+    "developer/tests/test_recording_debugger_followup.py": {
+      "bytes": 7059,
+      "sha256": "8f6f8dceb57c892d7c9ca0882fdc39653a96b162d7fce2f34d281e01715ddc30"
+    },
+    "developer/tests/test_recording_retry_recovery.py": {
+      "bytes": 8079,
+      "sha256": "df523272a3dc13e61eca61dcbdadb1b98c2610975b7009d9eb9bc89fe7444621"
+    },
+    "developer/tests/test_recording_start_hotfix.py": {
+      "bytes": 3194,
+      "sha256": "c89f828a829fdbb4ddc9112374c56d9eb43438ddfb229db03b1b5dfa88299bad"
+    },
+    "developer/tests/test_release_preflight_v157.py": {
+      "bytes": 2338,
+      "sha256": "3aeb583a29b161d4be2fde17dca93be6e2f1fea731ef64a3ba6bc09fcf247f8c"
+    },
+    "developer/tests/test_reward_beta_mapping.py": {
+      "bytes": 547,
+      "sha256": "81d0d2654b8434ed1933144cd7fa8f2fe7545cff5ca5c078cf961fc4dba0bc99"
+    },
+    "developer/tests/test_reward_milestone.py": {
+      "bytes": 9425,
+      "sha256": "dbce7dfd693776e7ba76af900f5db433e63426854c6248c02e55d4e0c06bcedb"
+    },
+    "developer/tests/test_reward_multi_mode_journal.py": {
+      "bytes": 1495,
+      "sha256": "6c1d62ed059135f97f367aaaefaba585c569367c4ed2953adcf0985426a18071"
+    },
+    "developer/tests/test_reward_stability.py": {
+      "bytes": 6495,
+      "sha256": "fa06f76ec4801edc1d2e7fdfdf5f0b8767c59b06bb3e770ad3b590c90ac575f3"
+    },
+    "developer/tests/test_reward_video_consensus.py": {
+      "bytes": 1093,
+      "sha256": "a21efe6f2c206bb0f50a10669edbd2c74697789ddb6a04bda0f61925863a6f95"
+    },
+    "developer/tests/test_session_explorer_v156.py": {
+      "bytes": 4015,
+      "sha256": "ac92d082ed989878e7d1dbc0f725aad8b8ee53e1dde47e193eb6ffe02cfefde1"
+    },
+    "developer/tests/test_session_reward_rates.py": {
+      "bytes": 5253,
+      "sha256": "55847a701b79062f06ebf0d1e13f6ad8694c960aaab27dc791a9453e1951933e"
+    },
+    "developer/tests/test_shared_input_v1514.py": {
+      "bytes": 4775,
+      "sha256": "b9748f16925d1eada58a9af16d088ac1a1e3985876a5fda2b98f4f905277e4fc"
+    },
+    "developer/tests/test_shared_reconnect_v151.py": {
+      "bytes": 4552,
+      "sha256": "2d1fa826c510e10e497e32342590ecb6e4489939a394d81f731cd96157558141"
+    },
+    "developer/tests/test_studio_v154.py": {
+      "bytes": 5070,
+      "sha256": "a6ee11b1441ea7a643d8ec6bbdc201570a078dacd3ba066f5ba8e3eb844af602"
+    },
+    "developer/tests/test_universal_reconnect.py": {
+      "bytes": 7003,
+      "sha256": "b08fe0f3a0556e4b9196fe654caa83e5e74d2f003c48019cdb03e6672cd94db2"
+    },
+    "developer/tests/test_v152_recovery.py": {
+      "bytes": 10531,
+      "sha256": "f365553188690be40ded9b453c8bb7e397e9d83254982da6094e7b9b3711ea4c"
+    },
+    "developer/tests/test_windows_feedback.py": {
+      "bytes": 5715,
+      "sha256": "fe0e66bce9f49c24173225401db69309ab70d7dc8d20b14122a6da1fcaf47db8"
+    },
+    "developer/tests/test_windows_followup.py": {
+      "bytes": 6988,
+      "sha256": "17ad0a7c1f60735ff7a2ea9af59236754559131929e9133b035a3879e97c48f6"
+    },
+    "developer/tests/test_windows_second_feedback.py": {
+      "bytes": 6577,
+      "sha256": "ffa1f29036bd124dca32f2a8ffbca6448bb1a2217de3d2982a25c261056b8561"
+    },
+    "developer/universal_reconnect_geometry_benchmark.json": {
+      "bytes": 2229,
+      "sha256": "e2852080cbed520bb75dadec188fdc0c562e694678395288ec728f54f71bc758"
+    },
+    "developer/windows_feedback_handover.md": {
+      "bytes": 4680,
+      "sha256": "db465fcbf92eeb4ea63661260ce9546afe202b24baed167bf6dcaabfa7bc9740"
+    },
+    "developer/windows_second_feedback_handover.md": {
+      "bytes": 2282,
+      "sha256": "498e746fc470985009101942f86304164048ab0a326cf82a396cfa8ab22b1e1e"
+    },
+    "grid114/__init__.py": {
+      "bytes": 38,
+      "sha256": "ebcfc464215a4d6d105908e791e60676e420f7b9ab2f29dc3accf069ca549f4d"
+    },
+    "grid114/currency_blur_experiment_v8.py": {
+      "bytes": 1096,
+      "sha256": "ac564d598b0666ec5a443c27c5c34ff47ca39e6d8fa1890ee141c8beaec4794b"
+    },
+    "grid114/currency_ctc_v11.py": {
+      "bytes": 4887,
+      "sha256": "78c3e79347e481f5c8deeaed2420fabcededaa050f3a1ea7f2bf0052a460052c"
+    },
+    "grid114/currency_degradation_v11_1.py": {
+      "bytes": 2402,
+      "sha256": "6dc50f68eed52280573da99c20db4202b1b4dc7aa75cc319ceb34ec2305f889c"
+    },
+    "grid114/currency_quality_v11_2.py": {
+      "bytes": 1928,
+      "sha256": "bb048ed69fb23636cece429bc9c81fe0066bd0ffc4976c3005f3bf6ac7019878"
+    },
+    "grid114/currency_temporal_v11_3.py": {
+      "bytes": 4261,
+      "sha256": "7cf96a05d5ba88dd38e1689a1ee01db7c4e41007c73003bc996798ad6f137473"
+    },
+    "grid114/currency_v7.py": {
+      "bytes": 5912,
+      "sha256": "72987f42b6990444d4fab048319dc40454be1aeb6133a0a1d87fb18b5e3467d5"
+    },
+    "grid114/custom_benchmark.py": {
+      "bytes": 2395,
+      "sha256": "92ad0cd65857a32ff7a3c0a9d8ce80171b43b907bb48468a17e7e449f3abb4a1"
+    },
+    "grid114/glyph_distance.py": {
+      "bytes": 1436,
+      "sha256": "d9d369b3d1402b653e920f9fbbe091a9a0d10ce8a054c8549ac90369d686e7e1"
+    },
+    "grid114/live.py": {
+      "bytes": 5728,
+      "sha256": "0ac769c48ee0fbb22307bd39ff11a70e1fc4f4b4600b47ea6d82e98815be2de6"
+    },
+    "grid114/panel_v114.py": {
+      "bytes": 297,
+      "sha256": "03668b99c630ae5b5d415a60c48c46ddebab1e6da2a744ea1ecccf6253a99143"
+    },
+    "grid114/perks.py": {
+      "bytes": 2571,
+      "sha256": "58d3a48de81a2b3af34db2525c8061ecb9a8f2fa13fe524e1ef9b2145106e835"
+    },
+    "grid114/profile_analytics.py": {
+      "bytes": 6572,
+      "sha256": "fb62d5ba555898d0006415a7783ac5f463d0c042780e230df01fbd646d244a25"
+    },
+    "grid114/result_grid_replay.py": {
+      "bytes": 2580,
+      "sha256": "e58b2a1e331c6d4ae507397bba6347fd73201ac9656542123940560cd1f0c2a1"
+    },
+    "grid114/results/currency_v11_1/currency_state.pt": {
+      "bytes": 285561,
+      "sha256": "32a3154aa76bb0d3b107e7e399f95cb1a31abc4b78dcb2a44e77c5a002b7ecfa"
+    },
+    "grid114/results/currency_v11_ctc/currency_ctc_state.pt": {
+      "bytes": 285693,
+      "sha256": "f7371b367620282bbcc2770b881e6a636551f6e040d9a32a76c84f695c48f568"
+    },
+    "grid114/results/currency_v7/glyph_bank.npz": {
+      "bytes": 157891,
+      "sha256": "231ea50ed82650e28420941904239a06e3620891a1bce3203639e627d2c0f3f2"
+    },
+    "grid114/results/currency_v8_friend/blur_bank.npz": {
+      "bytes": 515050,
+      "sha256": "84715cdc8c0b9963c6c31fa1c6c2ef2f4cc3393224e7db9c86182e745f655965"
+    },
+    "grid114/reward_preview.py": {
+      "bytes": 21431,
+      "sha256": "152ecfed2830d9f9f27e9a421dd2419c432825894ec58254b1a8b3b2f58de7a5"
+    },
+    "grid114/reward_summary.py": {
+      "bytes": 3361,
+      "sha256": "a457700bb192841dd23a20a80e3ba1e6589a0434b7bfe0e6a6ba76463a7f023e"
+    },
+    "grid114/serum_quantity.py": {
+      "bytes": 3469,
+      "sha256": "d5e112d9b2ff23a4596d1aef6379e7e334ad1d8ba10dc2aaf415737ec583d3bd"
+    },
+    "grid114/session_rates.py": {
+      "bytes": 7025,
+      "sha256": "ae43c9df8c343dd0633293ba51842ec9a2d829a2ec02a915a5715e4e62d93f8e"
+    },
+    "grid114/train_icon_v114.py": {
+      "bytes": 366,
+      "sha256": "7ceb01f10fdbb05ed6dd6921def674e7a515e3033bfc9a1d188df753627805ed"
+    },
+    "grid114/v114/icon_candidate.npz": {
+      "bytes": 3491,
+      "sha256": "95ac7b7b1eac9549dc1cd4de6491d035be32b8144ecd74287b4393beab534084"
+    },
+    "grid114/v114/panel_candidate.npz": {
+      "bytes": 1898,
+      "sha256": "71ba270dc9c79936b2fd8e4b10b82572d675f2976ad2f21a9ec1edbaf7ab62a8"
+    },
+    "grid114/v114/perk_icons.npz": {
+      "bytes": 17283,
+      "sha256": "67cf7b3a1bbf08178f9bbcf0af0557b41dc0e834088fe6b651a498ee0e8d9c67"
+    },
+    "grid114/video_v114.py": {
+      "bytes": 9779,
+      "sha256": "1c7eab0a74573ba1bb6b63886406ad735a2f300ec9f74f5d77165ba28aedb50e"
+    },
+    "guides/advanced_macro_studio.txt": {
+      "bytes": 2222,
+      "sha256": "d06eae8adf96f2214ddb3a381c2e14cf89307a8da5aadcdd89eb55657d860fef"
+    },
+    "guides/build_attack_titan.txt": {
+      "bytes": 5366,
+      "sha256": "5196ca0240680a042d8de64a3ad5561f4022850dc564c968fccb42faef1874ce"
+    },
+    "guides/build_attack_titan_blood.txt": {
+      "bytes": 3903,
+      "sha256": "277e9d278123e3a40ff97463da33c75e4d153760ebe4cd5042ab525ada7b1d16"
+    },
+    "guides/build_blood.txt": {
+      "bytes": 785,
+      "sha256": "24915340cd24a1b3a5adc8443caf499014938c3d9858040ab91b6c4c00a9518b"
+    },
+    "guides/build_female.txt": {
+      "bytes": 2585,
+      "sha256": "bb7876c1e5e8bc12c9ee30e6c76102b722a0ad1e7269ea5a8e6566ee8e32cb3e"
+    },
+    "guides/build_outskirts_fritz.txt": {
+      "bytes": 727,
+      "sha256": "cf3abb171cfd8f21fbf6ea677a958723c93db398ecd08158c3554b1b742e6bcd"
+    },
+    "guides/build_shiki.txt": {
+      "bytes": 580,
+      "sha256": "e646b77f5b76bb370d3a0a82e5ca13c764716754117ac2d4390c129f68f9c791"
+    },
+    "guides/build_universal.txt": {
+      "bytes": 643,
+      "sha256": "b9c199c12e380f99cc96e7c3cca09ab3f9d00078c80b28eb0649ff35d1825582"
+    },
+    "guides/custom_macro_commands.txt": {
+      "bytes": 9001,
+      "sha256": "4ff0ec4632f2584b7bb84357f066355565eebc3d117de214627567dbe78b6962"
+    },
+    "guides/images/attack_blood_skill2.png": {
+      "bytes": 10825,
+      "sha256": "88e969c5a4a44c32b707c88d60c4fde1a4c9926ae079503a7e8f37b576d4e797"
+    },
+    "guides/images/attack_blood_skill5.png": {
+      "bytes": 9726,
+      "sha256": "f8fba385d540f794ab28d489e4bee09bb248664c03d74920a888fbf793477621"
+    },
+    "guides/images/layout_all.png": {
+      "bytes": 145002,
+      "sha256": "67ef2a62261b3c987a885f24b33d1e3a464082cca97f7447cb5eaa2ccc68ad91"
+    },
+    "guides/images/layout_attack_after.png": {
+      "bytes": 75238,
+      "sha256": "4d8ac330b2424e2c68cd12de1c59305ae646147a991efed044729ba4d2f42a78"
+    },
+    "guides/images/layout_attack_before.png": {
+      "bytes": 78875,
+      "sha256": "eab26714a6c9ab4f086a4260570071940f1a12d2722f934a5ce15a1c7886d14f"
+    },
+    "guides/images/layout_blood.png": {
+      "bytes": 135616,
+      "sha256": "6569f15093e1c48d18ec3d1d0a413cd21a5f081870c705909dc79c2f4ca5be9e"
+    },
+    "guides/images/layout_female.png": {
+      "bytes": 147549,
+      "sha256": "9a45c598c2e29a50950e32fdc1ed7afb68b2841b86ab26bd909afc2127ba814f"
+    },
+    "guides/images/layout_female_before.png": {
+      "bytes": 91621,
+      "sha256": "982c86d24f91eaad6a0b24e902fd373eaec6d47a8ad7aacc2069f982118d1830"
+    },
+    "guides/images/layout_outskirts_fritz_before.png": {
+      "bytes": 75508,
+      "sha256": "a04a98b8edf39abe8633c234d962334e2a9e02e77874a31a8a491724ae13ffc8"
+    },
+    "guides/images/layout_shiki.png": {
+      "bytes": 143701,
+      "sha256": "45f9a542e8d586c3ddae44a0d86f0f9d7b1258440a531acae6fa2ffad19db956"
+    },
+    "guides/modifiers.txt": {
+      "bytes": 2894,
+      "sha256": "d49a87cd1ee144c06f24fa25ca5c4f59bc292a74eccbbe62a5086a5ddbbfb1e5"
+    },
+    "guides/performance_check.txt": {
+      "bytes": 1376,
+      "sha256": "67498c51a8f005c2b322168cfb4ab95eb24f75a608f8e25aade6858311760cbd"
+    },
+    "guides/reward_analytics.txt": {
+      "bytes": 3916,
+      "sha256": "076c3d64b143f0a6fb01e0245630e7fd60e0d9a88ba064500dbd0223d910714b"
+    },
+    "guides/session_explorer.txt": {
+      "bytes": 1623,
+      "sha256": "c90f5128e3e5f8ccb57ff04a0a8ad6f81f67b3957175a8034ce62ff542d07cb9"
+    },
+    "image/acoustic_shells.png": {
+      "bytes": 13372,
+      "sha256": "6ab2d810d34f8f7f2d3368108910652e3b5b670ea718c9345c5059a59b631bac"
+    },
+    "image/alt_retry_button.png": {
+      "bytes": 3778,
+      "sha256": "bc96184c5013aed478955a376985e99b9fdf12cb6ca1faa98c9963614af97b12"
+    },
+    "image/buff_anchor3.png": {
+      "bytes": 6738,
+      "sha256": "4e50758cd3bedd151cfb2e4358a0d30c1a01f66dda4a0cd81374cb6f01b05718"
+    },
+    "image/buff_anchor4.png": {
+      "bytes": 5882,
+      "sha256": "9f6d384c7a1b77139456d2c27c21a2c8c3c866d4df0ddadd9a3b3644e4ddebe7"
+    },
+    "image/buff_anchor5.png": {
+      "bytes": 7205,
+      "sha256": "02604dbad389535fa447a2ebd0d4b58fbd083952da7d3f0fe05f2ffac7df7341"
+    },
+    "image/buff_black_flare.png": {
+      "bytes": 5617,
+      "sha256": "91775cd6c2f358175d20b429bb6f958bc0ccfce6ac5cc703b21f3b5fa1c16ad9"
+    },
+    "image/buff_founders_order.png": {
+      "bytes": 6473,
+      "sha256": "ac5d4a612c16661eeaba3221459e14f0a9d8dd7b9e9aaeb6b23c1cc92c7b1f66"
+    },
+    "image/buff_key3.png": {
+      "bytes": 1678,
+      "sha256": "9deb9b8f59fa15a2ee592d15e817390cc1813b4f395286ddab3409aff0f5efa3"
+    },
+    "image/buff_key4.png": {
+      "bytes": 1507,
+      "sha256": "aeff2858940bfc11b43a54ad79b52f12ca829c82d5739257a772c4dc86a164a1"
+    },
+    "image/chest_header.png": {
+      "bytes": 9453,
+      "sha256": "5b4fdb66233f64dfe3037d6b89cd8b5b85f99246be6154f399dfa921dbd5d60a"
+    },
+    "image/colossal_form2.png": {
+      "bytes": 7549,
+      "sha256": "168ed57c73b687a7b1bdee99211aa068a588244ebc80791363fe89e9619d67ca"
+    },
+    "image/colossal_form3.png": {
+      "bytes": 6967,
+      "sha256": "e3185674d6017f6179a4f9e6b38995c9d3cfa086c21a497901546289af03b3c8"
+    },
+    "image/colossal_heat_ready.png": {
+      "bytes": 7727,
+      "sha256": "1c0689d48efd3dcc0484ccd334366cefa7c9753933f3acad226a711e30755030"
+    },
+    "image/colossal_seismic_ready.png": {
+      "bytes": 7203,
+      "sha256": "39539e365c940c6bca9bda06c2b12bec984167c37f36dfc704c8758f391365d1"
+    },
+    "image/colossal_slot3.png": {
+      "bytes": 1207,
+      "sha256": "3c27eea8fe3d3c649ebfc637847c84105791d6e5dc94a5c8d837c71839d073cc"
+    },
+    "image/compat1366_finish.png": {
+      "bytes": 3855,
+      "sha256": "0dca206cf2dca739201df92b78dbaf5e3fcaa6a377d032b098a203f0f02d2df0"
+    },
+    "image/compat1366_header.png": {
+      "bytes": 7792,
+      "sha256": "26200157854b26a6cb94b35b069431705ea16e73c0c4c1a245f13451fae13eb4"
+    },
+    "image/compat1366_open.png": {
+      "bytes": 2696,
+      "sha256": "97e25123bc0b995a929a286c1ff2441cf9786d0da6be66793851ef661cad3fb0"
+    },
+    "image/compat1366_recording_retry.png": {
+      "bytes": 4746,
+      "sha256": "a1450b6c9e1ef9ebf0188678872084d20c010ec83447cf1aa484a02426af0153"
+    },
+    "image/compat1366_result.png": {
+      "bytes": 22090,
+      "sha256": "5779580e466ebd2dc6cbe7111573d652270328007b2d857b79a0d77cd5e40883"
+    },
+    "image/compat1366_skip.png": {
+      "bytes": 2897,
+      "sha256": "1b6010a6fcb3bf90b4c435f5e69fe49d914d4db7edae7f5c14f0edaf00096e3e"
+    },
+    "image/emoji_crystal_necklace.png": {
+      "bytes": 1893,
+      "sha256": "0bd65d8ae8b701c1cb30dcb155166317cef30adf49db174155ab7861307096d2"
+    },
+    "image/emoji_female_scars.png": {
+      "bytes": 1166,
+      "sha256": "ba1e6533dca1a51499acb984a6b769d23061cbb925de660e81a3a3af011f2594"
+    },
+    "image/emoji_female_shard.png": {
+      "bytes": 3212,
+      "sha256": "14f5dea3798855b7c50cdd6f54c4468cf105eddcc1dbc27c0cb7e1e6b3e9e99e"
+    },
+    "image/emoji_fragments.png": {
+      "bytes": 2786,
+      "sha256": "a0ff61115ada07b13cec33925a598abf59f8f4c21d07582abf27f2f4b44c3325"
+    },
+    "image/emoji_scarlet_blossom.png": {
+      "bytes": 3193,
+      "sha256": "55f24398709bba8c7db7ce0c8ab762b60f5fa84ff9de0a81260dc7fdcdc9e6da"
+    },
+    "image/emoji_scroll.png": {
+      "bytes": 1740,
+      "sha256": "c5ee35e2357359a5ab19faa0751540e1fe42d71b8f12dda08a804853b6c67c6d"
+    },
+    "image/emoji_serums.png": {
+      "bytes": 1701,
+      "sha256": "1689d867b20bca6e411234447cc64222da520317d0081243eeb50c4f2087d5c3"
+    },
+    "image/emoji_vessel.png": {
+      "bytes": 2590,
+      "sha256": "2dbafc2029ebcd0d27a1e83607fcc7a826695602a168fcec613a2f5d87ed2953"
+    },
+    "image/female_open.png": {
+      "bytes": 2755,
+      "sha256": "56fd6936cb848525f7fdf82efad645117aed1e59c0282b7c2161562a4e0f15cb"
+    },
+    "image/finish.png": {
+      "bytes": 8168,
+      "sha256": "98eaa6ff6cf062fffbb4720a6691c6382b9fb84710194d28864884091e1bbbd5"
+    },
+    "image/finish_button.png": {
+      "bytes": 5498,
+      "sha256": "48c3d2d46bb514c70db885dce5fc63128af369d71f51375f9f7aba30629bff9f"
+    },
+    "image/fs_confirm_cancel.png": {
+      "bytes": 3088,
+      "sha256": "6e120a8fd8b2d6e967e0c6e3b5aab157e6f2113daa4b6a8ee33821b78b103924"
+    },
+    "image/fs_confirm_dialog.png": {
+      "bytes": 18185,
+      "sha256": "485963f662095a67080e0bf3c84dd7500fec72731c629feccde8b4f13bd51760"
+    },
+    "image/fs_confirm_leave.png": {
+      "bytes": 1863,
+      "sha256": "ed73e93074e5b791521ff2b21547320efb03344375602c33dbfce11f3e04a701"
+    },
+    "image/fs_menu_hamburger.png": {
+      "bytes": 416,
+      "sha256": "4429e9fa2a35391446c94ba736f776ed52fdb6a47343e67b8cfa05df58fd26c5"
+    },
+    "image/fs_menu_leave.png": {
+      "bytes": 2685,
+      "sha256": "494775c24fc3c8107f40c3ea27aa82118805eab7d76e1952b672cedade413af1"
+    },
+    "image/fs_menu_resume.png": {
+      "bytes": 4231,
+      "sha256": "0daceab0a695bd782f8fa1e6bf0b01c6f406c8fa9fa7a37a21af03fe018fb414"
+    },
+    "image/fs_roblox_menu.png": {
+      "bytes": 808,
+      "sha256": "229ca6a3dfe1571481f03dd5159df1f8c5261191ea02291586306ade59ab5d22"
+    },
+    "image/grabbed_text.png": {
+      "bytes": 28263,
+      "sha256": "382c3e048877b1dbaf9454604bb105c6ec82eadcefd66ccaf1205e71e8a0d5c7"
+    },
+    "image/heatwave.png": {
+      "bytes": 7318,
+      "sha256": "f76496bfb7b23f706588751c9e5411f361afb28fb288361195302ee0e84bfe6e"
+    },
+    "image/loot_armor_serum.png": {
+      "bytes": 3572,
+      "sha256": "b3b2a567a63fdcad81301af5b2725df1a603a3b996b4c330b20bd4660bc8fafe"
+    },
+    "image/loot_attack_serum.png": {
+      "bytes": 2378,
+      "sha256": "01835bf91f492951db6ede94ecbcddb78625ad2ff99c168b1d5b11aee6c1e07b"
+    },
+    "image/loot_attack_vessel.png": {
+      "bytes": 169901,
+      "sha256": "28697586d03ca4e936772665398a3e3521b05cf14038e81bf1f3311a9f984222"
+    },
+    "image/loot_beast_serum.png": {
+      "bytes": 3224,
+      "sha256": "571b999ddeac5c51a5bc8051b06b42fb16364201ee6d09010037d79fe9652bb2"
+    },
+    "image/loot_body.png": {
+      "bytes": 7676,
+      "sha256": "484e42e7a4b7852a0311bbceff1f7e13392870f2652c149e47d3f35af728444a"
+    },
+    "image/loot_colossal_serum.png": {
+      "bytes": 4333,
+      "sha256": "75d5a0a084df5f23fccfb131afe4a363f0e5b3d77585aa84211afc11a22431f7"
+    },
+    "image/loot_crystal_necklace.png": {
+      "bytes": 2092,
+      "sha256": "cbb71794cf3d89b0eabf1f9328032b7f3da1b1b642c4e7a4fefea6a1c9c0879f"
+    },
+    "image/loot_defence.png": {
+      "bytes": 7696,
+      "sha256": "9a5afd8257d1a3fc772e5b5772ba528b55612042febd75d9f4c9c70f45cef567"
+    },
+    "image/loot_female_scars.png": {
+      "bytes": 1847,
+      "sha256": "014a38a3bf4664476c9aed6e53e4cd11b42261187d48805f441ae12b3c5d97f5"
+    },
+    "image/loot_female_serum.png": {
+      "bytes": 3313,
+      "sha256": "21d9d2019f8e4b7475c2aa7a62d3133c99a980eb8cbf2997b9640f8584ced3b6"
+    },
+    "image/loot_female_serum_result_alt.png": {
+      "bytes": 2074,
+      "sha256": "d8b9c358182b9fcb4e0a10056abc465399ae1d0c9e5d3bf3705dea1a00194e51"
+    },
+    "image/loot_female_shard.png": {
+      "bytes": 3635,
+      "sha256": "79499e7fc73e66dab6956c12c6057728f2df5117591e7e15434a2d358cc4cfc5"
+    },
+    "image/loot_offence.png": {
+      "bytes": 7690,
+      "sha256": "2b84edabbeb11a4329725259cade90dcc065aa378060e7c927ffd18fa74884c8"
+    },
+    "image/loot_scarlet_blossom.png": {
+      "bytes": 2949,
+      "sha256": "48faa56ed07cf2d15958ad47a885fc94e42538cb0dc2a7a9e8aa37f121cd6de5"
+    },
+    "image/loot_scroll.png": {
+      "bytes": 7117,
+      "sha256": "32d584881a742313555a464f65fe8bb3b4e585d11b0224ada999e40755ae3d07"
+    },
+    "image/loot_scroll2.png": {
+      "bytes": 2065,
+      "sha256": "0e612a93e22f67f47a5db02780fca67cd00160f3092ac1f744e79103eefdf07f"
+    },
+    "image/loot_support.png": {
+      "bytes": 7465,
+      "sha256": "7f4f811907ed284e687b75e37346f59f7deb49ff089d116460476af29c54956f"
+    },
+    "image/loot_vessel.png": {
+      "bytes": 3821,
+      "sha256": "8926ff3887350cf267043b5070331a48c8b9a2adbe5063fe574f4bcb95494341"
+    },
+    "image/loot_vessel_mythic_a.png": {
+      "bytes": 5875,
+      "sha256": "8803de775d86b65f71307ad2ad1f73d4d6ac8c6bbf21a2cfc99ca8e88bd8c16c"
+    },
+    "image/loot_vessel_mythic_b.png": {
+      "bytes": 5288,
+      "sha256": "9343d9cdb3e6a2cc6af0138bec326e649e7c0fffefcde411057dd1a4e533b824"
+    },
+    "image/low quality fix/loot_attack_serum.png": {
+      "bytes": 2378,
+      "sha256": "01835bf91f492951db6ede94ecbcddb78625ad2ff99c168b1d5b11aee6c1e07b"
+    },
+    "image/low quality fix/loot_attack_vessel.png": {
+      "bytes": 5824,
+      "sha256": "2b3f3ce746c3e0b23953a90ef1d6e42882cbb23fd444aabda9bc178c700af9c4"
+    },
+    "image/low quality fix/loot_body.png": {
+      "bytes": 2366,
+      "sha256": "013d415d1ae01aa1d90bc6b16fb9cf19483714860f82b2b2780bc83b520926d4"
+    },
+    "image/low quality fix/loot_offence.png": {
+      "bytes": 2485,
+      "sha256": "137c391630055f04f05230b22a378718bd6274ac2ba31ccd469acf7887f59feb"
+    },
+    "image/low quality fix/loot_scroll.png": {
+      "bytes": 2634,
+      "sha256": "2279c638bf6d8f688d3dd5d82506e247060e506cdfce4705f25c018a72bfc214"
+    },
+    "image/low quality fix/loot_support.png": {
+      "bytes": 2588,
+      "sha256": "1dc00d196ef426966dbbe1a9bac9bb59e5867ff9d24b8d3e1ab7bacc70cc3a02"
+    },
+    "image/low quality fix/mission_start.png": {
+      "bytes": 16236,
+      "sha256": "6a5936f53d3d92017ac00e2b6c88ae535d7a305119c4e956d52d48f5ebb25480"
+    },
+    "image/low quality fix/retry_text.png": {
+      "bytes": 9663,
+      "sha256": "b5377d6f4538b8ca8a2ef8878e987dfc25d6352d1bd629c9dd09e045d74c8bec"
+    },
+    "image/mission_start.png": {
+      "bytes": 11568,
+      "sha256": "5650d120bd5da9c6f13b77371bc72efb926e866c263270aef338de5abdd03a49"
+    },
+    "image/modifiers_video/attack.png": {
+      "bytes": 24036,
+      "sha256": "c2bb9cb7c20368ac1d9fe35372b7019f1a51e31e3fdab76e5ec220129744a503"
+    },
+    "image/modifiers_video/check.png": {
+      "bytes": 2515,
+      "sha256": "4b1299a611972abfafe11e8b7fc7d707e57ba36198b42ab786f2c48b77d59275"
+    },
+    "image/modifiers_video/chronic_injuries.png": {
+      "bytes": 15075,
+      "sha256": "f62c8921173c2c1b631ec366acd05a2614efc5d4fd6579a210e318a0809e6ee7"
+    },
+    "image/modifiers_video/chronic_injuries_win_alt.png": {
+      "bytes": 14317,
+      "sha256": "f79dca0809f7c79f6ad4873fe92d82524693b315a569c434b1bf54060e19be93"
+    },
+    "image/modifiers_video/close.png": {
+      "bytes": 3338,
+      "sha256": "ca5140eacc7bc8579d61f6997c2f89163cc0a506837a143cdfd908ea0aff3835"
+    },
+    "image/modifiers_video/female.png": {
+      "bytes": 26523,
+      "sha256": "1ad2947d9351c3f109164a289463bdac810c5e340cf36c2ed16ec4b2499e1368"
+    },
+    "image/modifiers_video/female_win_alt.png": {
+      "bytes": 26348,
+      "sha256": "b45daa79ef52cf3f1487f8ed8b46f415f9faf5b8c4ea88a2969f544df2cd3c9e"
+    },
+    "image/modifiers_video/fog.png": {
+      "bytes": 3601,
+      "sha256": "ebc3adceaf44023a3f792379218360a70b03aeae579d01b96d718a4434d8bc5b"
+    },
+    "image/modifiers_video/injury_prone.png": {
+      "bytes": 11501,
+      "sha256": "5a9fa2a007e55cff011ae90b8d83ea0dcf46dca0a10f4e56f845c077031dcaff"
+    },
+    "image/modifiers_video/injury_prone_win_alt.png": {
+      "bytes": 10860,
+      "sha256": "16c7c08f18bd7dcdcb25a7d39a6d37a6810f31b463e22c17870d611131e3a161"
+    },
+    "image/modifiers_video/mission.png": {
+      "bytes": 20289,
+      "sha256": "614dd8d1bfedc9d4e615d73bc71ab3600ef493a08d3df2f1ce908f4bc03041c8"
+    },
+    "image/modifiers_video/oddball.png": {
+      "bytes": 7197,
+      "sha256": "63d1354b8b99c1269761fcd53f2573001ec46c47638f8c57fa4719dea60d36f9"
+    },
+    "image/modifiers_video/open.png": {
+      "bytes": 6421,
+      "sha256": "9a5e8b825f7dffa2cfc1aacb5981b88fda5627577549d203798e956e95bf94c9"
+    },
+    "image/modifiers_video/panel.png": {
+      "bytes": 11092,
+      "sha256": "65866b6afcdb291517359f7bae94f1fd5909ada3b24c499606d4b87bcc097457"
+    },
+    "image/modifiers_video/panel_win_alt.png": {
+      "bytes": 11776,
+      "sha256": "42af7ca9117faaad4da16113fc8800a09916952eb25b8d634d2b6cde5d52f505"
+    },
+    "image/modifiers_video/start.png": {
+      "bytes": 3605,
+      "sha256": "8cf4f869029b7feb42261d7d4fc94f4ecaf7b45f3f13c8234f79bcf6b96201e7"
+    },
+    "image/modifiers_video/time_trial.png": {
+      "bytes": 8819,
+      "sha256": "6cc70bb04eaa65201bd9074710f6c725a411028cc8344750a615e95dbdbb166e"
+    },
+    "image/primordial_devil.png": {
+      "bytes": 169901,
+      "sha256": "28697586d03ca4e936772665398a3e3521b05cf14038e81bf1f3311a9f984222"
+    },
+    "image/raid_skip_text.png": {
+      "bytes": 3192,
+      "sha256": "4c278392dfb1d8a830fae8c80503c9b2ac4efbf574649cf9fa5c0c92017b881d"
+    },
+    "image/raid_start.png": {
+      "bytes": 6224,
+      "sha256": "f3e9960f633795a5af3b5701361aeab52fd9d97e84cc85ee2e4f399eb4ba61e8"
+    },
+    "image/rc_attack_selected.png": {
+      "bytes": 30566,
+      "sha256": "bfc6e5000dd5ac00555964945e646fc7b13506433805a902b23a67936dcae74b"
+    },
+    "image/rc_codes.png": {
+      "bytes": 7223,
+      "sha256": "e4d842330f31225e39c490c065f08e70b2417d79fa7ecbabe395aa921012a89c"
+    },
+    "image/rc_codes_hover.png": {
+      "bytes": 10171,
+      "sha256": "b8e98fdcc05275fd175fc215a038e3ed55a4a5b1367d3cc4f7ceb938dca2255d"
+    },
+    "image/rc_create.png": {
+      "bytes": 3409,
+      "sha256": "3e69d866f09b56dcddc1ff2733257282a1c9b7c47fcaf3b866365bbb4fe6a853"
+    },
+    "image/rc_female_create_button.png": {
+      "bytes": 9982,
+      "sha256": "89e9faa1a35937374b0865b8d73ac4840a1300182863f6fe8542fad4757e9ddb"
+    },
+    "image/rc_female_detail_title.png": {
+      "bytes": 35950,
+      "sha256": "c95d0960085cfe61736c2cda22ea936b1e367ac6bef5bd035ca0efa47c5abdfa"
+    },
+    "image/rc_female_raid.png": {
+      "bytes": 9060,
+      "sha256": "0844b93a291aefbc761815dcab50ca67250104903484879858789ec2d032dac0"
+    },
+    "image/rc_generate.png": {
+      "bytes": 4877,
+      "sha256": "65421a443eb9d2df8ee36ef5a4d7f5774bf0a69e9493ee9b8c15805b31435d83"
+    },
+    "image/rc_lobby.png": {
+      "bytes": 11009,
+      "sha256": "6c6d721c19b86b16e90ff9da1351ac0293e4a8cb15ea465cb7b6362ca0dc5d20"
+    },
+    "image/rc_missions.png": {
+      "bytes": 20619,
+      "sha256": "57343ce8b2ff89d5ec9b0e74472e2255a2885ca50a040997b3feb41f4a44a63f"
+    },
+    "image/rc_outskirts.png": {
+      "bytes": 8066,
+      "sha256": "1ddc768febd5eab91bedbcc01ad0f314ac143e396b40c454cd93e94d1698fe33"
+    },
+    "image/rc_outskirts_selected.png": {
+      "bytes": 27970,
+      "sha256": "cae1a0c00d74e2d21913b862150020806e6dbe22276c4279df5fc7ccf9a8daf9"
+    },
+    "image/rc_play_large.png": {
+      "bytes": 6657,
+      "sha256": "abecbbbba7f295dddb27edd29339ff5096fdd7b23aa03fbb934074e936822b8a"
+    },
+    "image/rc_play_small.png": {
+      "bytes": 4771,
+      "sha256": "c4938dddec261386037c695099aa6c4acb5bcaa3c34d9e93f87b5cd9fcea70ef"
+    },
+    "image/rc_ps_input.png": {
+      "bytes": 312,
+      "sha256": "70d56cd8e5f9b7ae4d917a2f8ee7be271256d0efbdc5ca65b6aa3b0ea056b324"
+    },
+    "image/rc_raids.png": {
+      "bytes": 20543,
+      "sha256": "3d56dbd918c7807a649b0c1b07225a6fb52bfab428e47842e89af05a92afc93c"
+    },
+    "image/rc_reconnect.png": {
+      "bytes": 1194,
+      "sha256": "e208ee40d5dcd318e71b282b1f3639a32136c7257133a5bdf22342a541ec507b"
+    },
+    "image/rc_select.png": {
+      "bytes": 4119,
+      "sha256": "a7e31f2cdbc2a05b78f581300a55ee004dbea9b6b17c4766c8217e16456ffa77"
+    },
+    "image/rc_slot_a.png": {
+      "bytes": 3455,
+      "sha256": "c969ce7b79d656a3f65d0fd8f4fa09a6e4e23e327b686586fdb50d5aaa8243c0"
+    },
+    "image/rc_start.png": {
+      "bytes": 3157,
+      "sha256": "d592013c1233955ec031f61de37d9d38a526eefcd2caae1c4ba8a8efa0623332"
+    },
+    "image/rc_vn_close.png": {
+      "bytes": 871,
+      "sha256": "059a784ed353218352068e5d3f39d193b98c080cab1936c523a2e75660162f2d"
+    },
+    "image/rc_vn_logo.png": {
+      "bytes": 29535,
+      "sha256": "3def3dc679ae305b292f986e83ceda40b927c890ea568c658a802c11863b8f99"
+    },
+    "image/rc_vn_title.png": {
+      "bytes": 11700,
+      "sha256": "71e1c8f94cf610b88eea3d2f1c93cc6ac2688268f8e7ec95b4a9a6ed1a49ee30"
+    },
+    "image/result_completed.png": {
+      "bytes": 29585,
+      "sha256": "5bc7cef037011d4e8e001b5fa52832bffd20d923814568f5102128d790701380"
+    },
+    "image/result_failed.png": {
+      "bytes": 19105,
+      "sha256": "d441201240201e96b67ad3d1ea48ceebc7769dc81eab66d7b4cde165db66300c"
+    },
+    "image/retry_button.png": {
+      "bytes": 15903,
+      "sha256": "21e9a046287aebd8f6e99cf92bcf03b574f7c79b20e7c25acf5fc27fb17b2550"
+    },
+    "image/retry_text.png": {
+      "bytes": 8749,
+      "sha256": "246d736923661e19efea51f7ba895595e0bfc83f56d97795e8f508103c8c312a"
+    },
+    "image/seismic_shock.png": {
+      "bytes": 13576,
+      "sha256": "fdf72b05bbf7750046c450fd5fee8f6ba0b51d9906d45333ed864d1f174597ba"
+    },
+    "image/shiki_ability4.png": {
+      "bytes": 6429,
+      "sha256": "6cfaddbeb78dac3fc8d6d5ed606c8ce5d0d1eb33c371cf6772b148e9c2ac3df6"
+    },
+    "image/skip.png": {
+      "bytes": 4024,
+      "sha256": "b97a19a93991a0b2e291566166dfc33acdb799bb20f414b4fd3de7d225c0b29d"
+    },
+    "image/thebums.ico": {
+      "bytes": 28837,
+      "sha256": "ab9f43ecd488ff35c63b9e27217aa95b24bd79c1bf8a515b6dba547e8d1c9fc8"
+    },
+    "image/thebums_logo_app.png": {
+      "bytes": 6328,
+      "sha256": "2268426d46a536708eceff81aea4c5ca9d0ada1ffd91f72d7aef8a8e834377ed"
+    },
+    "main.py": {
+      "bytes": 918295,
+      "sha256": "dbc43ffc46e34583716324d98a75ec36af18225e0c8ae56b790ffe3edf8717e8"
+    },
+    "raid_vision.py": {
+      "bytes": 16338,
+      "sha256": "99f6e1b2d2c4aa8f1adde6b64ab78f28bba758d098b5a73d2089456f57eecf34"
+    },
+    "requirements-hybrid-ai.txt": {
+      "bytes": 127,
+      "sha256": "18a339e500e620d8b55d2bc6cf0c3c8b49ed8fe83ed4e4d5dbcc749ebe870b2a"
+    },
+    "requirements.txt": {
+      "bytes": 47,
+      "sha256": "9a6083898065929af8935160fdf2307529a1d8d7ade06fbbcffae79b275913bb"
+    },
+    "run.bat": {
+      "bytes": 192,
+      "sha256": "0a3444e7874e4c4f5c1976b2855d6be9e98a1cf1a8a834151690b05a23c50b15"
+    },
+    "scan_stage_timings.py": {
+      "bytes": 1220,
+      "sha256": "a15252b5cc25ee359d7c592fbd466d90faceb0b9d7020c4ec88bdb6ce3fb9d01"
+    },
+    "setup-hybrid-ai.bat": {
+      "bytes": 826,
+      "sha256": "d67196b23949acf527dcd172f5a943c92bfd6d8c8ea38a94b4c81474b4a203c3"
+    },
+    "setup.bat": {
+      "bytes": 1416,
+      "sha256": "a8ee902ed048f9d8fd34013c53e327a463c2237f71cf7b14d8a1467a5ed2628b"
+    },
+    "thebums_adaptive_reconnect.py": {
+      "bytes": 10680,
+      "sha256": "b34d1a8dd70814fbcd314d3cac27a5bfeb1d2a51260c5b6e43a8171f66c4e04e"
+    },
+    "thebums_buff.py": {
+      "bytes": 7989,
+      "sha256": "880d8b6137d0d8e76ab956458e76232ae902d3a9d6aac66cddd509b2b1ac5e7a"
+    },
+    "thebums_compatibility.py": {
+      "bytes": 5401,
+      "sha256": "6c0287c17858607c14a8021a8c5d2f4431b5b8320c0378c7aae245217a4cd7dd"
+    },
+    "thebums_diagnostics.py": {
+      "bytes": 3506,
+      "sha256": "e4337d35d89c112ad14568ef87ac48019f6f99baeaa2e2a075eff42778153baf"
+    },
+    "thebums_disconnect_wordbank.py": {
+      "bytes": 91615,
+      "sha256": "c3dc7ff27b502331e24fa6aa7cd9ed618716ef439a1dbbad6ecb3ac555b28fc1"
+    },
+    "thebums_emoji_cache.py": {
+      "bytes": 1822,
+      "sha256": "d765a8db657b3eb2e10636dfd8154afdbdcf4227e52fc7e3d92fb1110d858d66"
+    },
+    "thebums_extra_failsafe.py": {
+      "bytes": 7026,
+      "sha256": "9c0bbbb31c04dd983748b77aa30ff2feac541b0aa17e623f3098acbeaa26ed97"
+    },
+    "thebums_features.py": {
+      "bytes": 13517,
+      "sha256": "e4b92ee050b6c8a4745b57af0b1cb6509bb87986b1d7af7f23389ad98d0e29ac"
+    },
+    "thebums_focus_guard.py": {
+      "bytes": 2986,
+      "sha256": "7cb3ff9007802b7e6ffa08ff090df9f8d08db9174360d5ff4bb4020d1fbcc6c2"
+    },
+    "thebums_hybrid_ai.py": {
+      "bytes": 9469,
+      "sha256": "5e4925bbf7a6ca0c4be1a79d804831ac2aad7448d613156f4ca7bf320795bc88"
+    },
+    "thebums_input.py": {
+      "bytes": 2111,
+      "sha256": "e471073c158161cb0bd8b6fabd8f9ec1d4aa18f05ea37cb3535b2db5c812cefa"
+    },
+    "thebums_macro_pack.py": {
+      "bytes": 5998,
+      "sha256": "866c91412bd5f66483f79ad5e51ffd749ba2409b90f1d3b3a8349236d2638861"
+    },
+    "thebums_modifier_scroll.py": {
+      "bytes": 13389,
+      "sha256": "c988a336564b01753bdbbd24b72ba7bdf1db61f6ef40463be13f4aecf17f01f0"
+    },
+    "thebums_modifiers.py": {
+      "bytes": 6487,
+      "sha256": "b45d93132d6853bca26e098d171a0d0235515200baf548e5bbf1d045b95fcf4e"
+    },
+    "thebums_multires_raid.py": {
+      "bytes": 5128,
+      "sha256": "875e4d796d49a17840145f0bd4dc4bfac437288c0dc024efc30a8d00a651f9a9"
+    },
+    "thebums_performance.py": {
+      "bytes": 3974,
+      "sha256": "13d36ac6bc32d5f3ad8e52e6b23faa9b67634f145308aa04b528ace64207bd0d"
+    },
+    "thebums_performance_ui.py": {
+      "bytes": 5434,
+      "sha256": "79dc12b6357ba29605712e963b202312f58ebc409f0fa3cb647218074feace1f"
+    },
+    "thebums_reconnect.py": {
+      "bytes": 80553,
+      "sha256": "76fe590bc1f80ba5a27634aaaf2bab94f14bf31a9a49c42750abca2a440c4107"
+    },
+    "thebums_recording.py": {
+      "bytes": 10057,
+      "sha256": "92c875e22bc75fd5ac15cc8cd7822275e6a790da1b2b5cc81c5c373fd9af68b8"
+    },
+    "thebums_recording_debugger.py": {
+      "bytes": 2176,
+      "sha256": "91581fd666863fb0718a299d7b2ba7ffae743f20eab0460b1b12c708b69e3fc3"
+    },
+    "thebums_session_explorer.py": {
+      "bytes": 6501,
+      "sha256": "e4fcb2f23bf2d5ef952fb481393803cdd230a2cbee7cde7bd54826b987f04802"
+    },
+    "thebums_session_explorer_ui.py": {
+      "bytes": 5563,
+      "sha256": "7a38109763a5864757310fc5602a7ebe5a83ad484bb9855bed9c56fa528418a8"
+    },
+    "thebums_skill_scheduler.py": {
+      "bytes": 29062,
+      "sha256": "7b25f425b90256e20743f63f13098da16ffa5c2d6bdc0693584740852ec6a794"
+    },
+    "thebums_studio.py": {
+      "bytes": 11416,
+      "sha256": "3a84144835cd659a09740fe4f921dd7efc50f15829a091f9c571119d27e9553a"
+    },
+    "thebums_studio_preview.py": {
+      "bytes": 1347,
+      "sha256": "5b097fc7de57119b667ad71739b224ac882a3c1596b6fed8c31b219c0f22af4c"
+    },
+    "thebums_studio_ui.py": {
+      "bytes": 10544,
+      "sha256": "a3807de2246a3f59e1d0cd49cf350006bd677e8f11ab0105137f16c33d000bca"
+    },
+    "thebums_universal_reconnect.py": {
+      "bytes": 29885,
+      "sha256": "4a29a654079e3615bcc0b668e370c30cf81216b39ce3997de6dedcba50877738"
+    },
+    "thebums_update_download.py": {
+      "bytes": 7980,
+      "sha256": "4afe614fbd725082b0a8d87ee051bf595855721d801ffd12c2abd184cb6476bd"
+    },
+    "thebums_update_handoff.py": {
+      "bytes": 9904,
+      "sha256": "70e890c35116fa2fbebecf59517299c3b71b75364ba407b77aa389385043e0dd"
+    },
+    "thebums_update_recovery.py": {
+      "bytes": 4410,
+      "sha256": "0a455fcbf935f1b95f65298b9c6522a456157ff40cc186bdf1504bdeb44ded17"
+    },
+    "thebums_user_labels.py": {
+      "bytes": 428,
+      "sha256": "705f617eadec1ffeab7ae24bdc49b236ed85b7c2aa600b3d887ffe692be2b173"
+    },
+    "thebums_vn_popup.py": {
+      "bytes": 2235,
+      "sha256": "e366dced7bc9e80f54a9151a1f5cafde3a216b37cb71b8d14dabe28f2bc0464d"
+    },
+    "updater.ps1": {
+      "bytes": 12002,
+      "sha256": "62e02ca2d38a61c201a5e68d0919445951480c4470ee9025e1c5be837cea34a6"
+    },
+    "version_info.txt": {
+      "bytes": 642,
+      "sha256": "6ba5fd62aa2751ef8dd715153097ba04257c053c3812dc8f6476b9d3d9613fa6"
+    }
+  }
+}

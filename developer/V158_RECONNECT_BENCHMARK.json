@@ -1,0 +1,83 @@
+{
+  "note": "same six private gameplay images, three repeats each; one real Error 1025 screenshot resized; offline CPU, not live gameplay; OpenCV threads=1; cached means immediate second detect on same image; comparison only universal fallback, not complete legacy route",
+  "results": [
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "gameplay_frames": 6,
+      "old": {
+        "gameplay_median_ms": 21.19,
+        "gameplay_positive": 0,
+        "gameplay_calls": 18,
+        "real_dialog_median_ms": 30.68,
+        "real_dialog_cached_ms": 28.67,
+        "real_dialog_buttons": []
+      },
+      "new": {
+        "gameplay_median_ms": 23.6,
+        "gameplay_positive": 0,
+        "gameplay_calls": 18,
+        "real_dialog_median_ms": 349.45,
+        "real_dialog_cached_ms": 44.15,
+        "real_dialog_buttons": [
+          "leave",
+          "reconnect"
+        ]
+      }
+    },
+    {
+      "size": [
+        1366,
+        768
+      ],
+      "gameplay_frames": 6,
+      "old": {
+        "gameplay_median_ms": 11.98,
+        "gameplay_positive": 0,
+        "gameplay_calls": 18,
+        "real_dialog_median_ms": 214.3,
+        "real_dialog_cached_ms": 13.22,
+        "real_dialog_buttons": []
+      },
+      "new": {
+        "gameplay_median_ms": 14.62,
+        "gameplay_positive": 0,
+        "gameplay_calls": 18,
+        "real_dialog_median_ms": 288.23,
+        "real_dialog_cached_ms": 14.79,
+        "real_dialog_buttons": [
+          "leave",
+          "reconnect"
+        ]
+      }
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "gameplay_frames": 6,
+      "old": {
+        "gameplay_median_ms": 9.39,
+        "gameplay_positive": 0,
+        "gameplay_calls": 18,
+        "real_dialog_median_ms": 9.49,
+        "real_dialog_cached_ms": 8.97,
+        "real_dialog_buttons": []
+      },
+      "new": {
+        "gameplay_median_ms": 12.4,
+        "gameplay_positive": 0,
+        "gameplay_calls": 18,
+        "real_dialog_median_ms": 254.72,
+        "real_dialog_cached_ms": 13.19,
+        "real_dialog_buttons": [
+          "leave",
+          "reconnect"
+        ]
+      }
+    }
+  ]
+}

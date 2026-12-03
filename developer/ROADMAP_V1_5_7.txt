@@ -1,0 +1,17 @@
+THE BUMS MACRO — PRODUCT HANDOVER / ROADMAP UPDATE
+Updated 2026-12-02 (Asia/Bangkok)
+This update supplements the original Development Roadmap v1.4; historical evidence and project rules remain unchanged.
+
+Current GitHub main: v1.5.2, commit 0030109fcf4bf70c66f90e3bcecd96da2dcc8d4e.
+Latest local source candidate: v1.5.7 Release Readiness (not a stable release).
+Research branch development/shared-hybrid-ai unchanged. Existing OpenCV and model checkpoints retained.
+
+v1.5.3 Hybrid Adaptive Reconnect: 432 passed / 8 skipped reported in retained regression log; real Error 277 and Windows reconnect pending.
+v1.5.4 Advanced Macro Studio: 454 passed / 8 skipped; visual top-level actions, nested block text editing, script simulation, version snapshots, required images, saved screenshot preview, descriptive presentation labels. Full node graph/live preview not complete.
+v1.5.5 Performance and Compatibility Diagnostics: 469 passed / 8 skipped; read-only geometry guidance and stage metrics, offline match speed measurement. No claim of improved live CPU or input timing.
+v1.5.6 Session Explorer: 482 passed / 8 skipped; mode/date filters, incomplete history flags, selected-session summary, reward coverage, anonymized local CSV. Existing reward model and Auto Modifier unchanged.
+v1.5.7 Release Readiness: 506 passed / 8 skipped; package preflight, hash manifest and version agreement. Windows build, gameplay, updater/rollback and real device validation pending. No release or tag.
+
+Priority next: validate one cumulative v1.5.7 candidate on Windows. Fix any observed regressions before main. Auto Modifier remains a known issue; refine based on verified menu evidence. Complete live performance/multi-device validation and standalone EXE/rollback checks. Continue Analytics Grid and Hybrid AI research independently; do not replace baseline without independent benchmark. Do not equate offline tests with real gameplay verification.
+
+User-facing design rule: use clear names such as In-game Screen, Detection Area, Text Recognition, Pause Point and Test Without Input; preserve technical tokens in code, saved scripts, config schema and developer diagnostics. Avoid abbreviations in normal controls and statuses.

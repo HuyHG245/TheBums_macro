@@ -97,12 +97,13 @@ def test_reconnect_uses_legacy_navigation_click_but_keeps_exceptional_delays():
     assert 'RECONNECT_MOVE_SETTLE_DELAY = 0.5' in source
     route=ast.unparse(function('image_reconnect_rejoin'))
     assert 'click_middle(px, py)' in route
-    assert route.count('time.sleep(RECONNECT_MOVE_SETTLE_DELAY)') == 2
+    # v1.5.12 uses verified fast dispatch for stalled Leave; keep the non-foreground START exception.
+    assert route.count('settle=RECONNECT_MOVE_SETTLE_DELAY') == 1
     calls=[]
     input_api=SimpleNamespace(moveTo=lambda x,y:calls.append(('move',x,y)),
         moveRel=lambda x,y:calls.append(('nudge',x,y)),click=lambda:calls.append(('click',)))
     execute('click_middle',dict(pydirectinput=input_api,time=SimpleNamespace(sleep=lambda s:calls.append(('sleep',s)))))(100,200)
-    assert calls==[('move',100,200),('sleep',.05),('nudge',1,0),('sleep',.05),('click',)]
+    assert calls==[('move',100,200),('sleep',.08),('nudge',1,0),('sleep',.05),('click',)]
 
 
 def test_mission84_terminal_sample_reads_gold_and_epic_perk():

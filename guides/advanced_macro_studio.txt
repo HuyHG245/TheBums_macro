@@ -1,0 +1,18 @@
+# Advanced Macro Studio (v1.5.4)
+
+Open Settings > Macros > Edit your custom macro.
+
+## Visual Builder
+Select an action in the list. Edit its parameters or its complete script block, then choose Update action. Move up/down, add from the action library, or remove complete blocks. Apply returns to the script editor; Save is a separate step. Nested conditions and repeats remain intact. Macro information and the original recording format are protected. Use the existing editor for advanced syntax and the Recording Timeline for TinyTask recordings.
+
+## Test Without Input
+Step through commands or use Continue, add pause points, and view the action history. You can assume a picture condition is true or false when prompted. No mouse/keyboard actions, live screenshots, native game actions, network calls or statistics updates are performed. Explicit wait estimates exclude actual game loading, input and recognition times. Open-ended loops stop at a simulation boundary. The test is not a guarantee of gameplay behavior.
+
+## Required Pictures
+See whether each picture named by your script is available. Test a selected picture against a screenshot saved on your computer. The preview uses ordinary OpenCV matching at original image size, not the full runtime scaling/threshold/context pipeline. It displays a match score, not a probability of correctness. No click is sent.
+
+## Version History
+Before replacing or renaming an existing macro, keep a local snapshot in Documents/thebums Macro/Macro-History (under the existing app data folder). Load a snapshot into the editor as a draft, then save explicitly. History is per filename, is not included in macro packs, and is never uploaded automatically. A history directory is limited to 100 distinct snapshots, each up to 32 MiB. If a snapshot cannot be saved, you can cancel or explicitly save without it.
+
+## Compatibility
+Existing .tbmacro syntax, built-in game actions and recording formats remain unchanged. Developer logs keep technical vocabulary; normal status text uses descriptive names. A saved screenshot is not a live detection preview. Visual editing currently supports top-level actions and complete nested blocks; there is no drag-and-drop node graph yet.

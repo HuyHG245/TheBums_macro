@@ -32,6 +32,8 @@ import cv2
 import mss
 import numpy as np
 import thebums_reconnect as image_rc
+import thebums_universal_reconnect as universal_rc
+import thebums_adaptive_reconnect as adaptive_rc
 import thebums_compatibility as compat
 import thebums_recording as recording
 from thebums_focus_guard import ForegroundGuard, FocusGuardError
@@ -47,6 +49,8 @@ from thebums_update_handoff import (prepare_helper, verify_staged, diagnostic,
 from thebums_update_recovery import (reservation_gate, recover_abandoned, write_journal,
                                      digest_file, require_space)
 from thebums_diagnostics import make_report, save_report
+from thebums_studio import VersionHistory, StudioError
+from thebums_user_labels import screen_label
 from thebums_features import ConfigPresetStore, SessionHistory, ErrorSnapshotStore, UpdateHistory, _atomic_json
 
 IS_WIN = sys.platform == "win32"
@@ -199,7 +203,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.5.2"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.5.4"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -2645,12 +2649,9 @@ def _macro_mouse_rel(dx, dy):
 
 
 def _macro_click(x, y, button):
-    if x is not None:
-        pydirectinput.moveTo(x, y)
-        wait(0.08, scan=False)
-        pydirectinput.moveRel(1, 0)         # a real mouse move, same as the retry click
-        wait(0.05, scan=False)
-    pydirectinput.click(button=button)
+    from thebums_input import positioned_click
+    return positioned_click(pydirectinput, x, y, button=button,
+                            sleep=lambda seconds: wait(seconds, scan=False))
 
 
 _macro_img_cache = {}      # picture name -> (stamp, template or None)
@@ -3025,6 +3026,8 @@ def recording_result_heading(frame):
 
 def recording_find_retry(frame):
     """Recording-only result-panel search. Do not write persisted Retry scale settings."""
+    from thebums_universal_reconnect import modal_present
+    if modal_present(frame):return None
     bounds=(.49,.61,.74,.88)
     # This compact template is a full, ready Retry button, never a countdown.
     # Explicit user overrides retain priority through the original matcher.
@@ -3061,23 +3064,22 @@ def recording_guarded_result(frame):
 
 
 def recording_start_retry_click(hit, deadline):
-    """Only for recordings which do NOT contain Retry. Fresh visual and focus gates."""
+    """Only for recordings without Retry; preserve fresh visual/focus gates."""
+    from thebums_input import positioned_click, InputRejected
     tick(scan_retry=False)
-    if time.monotonic() >= deadline or not chest_focus_game():
-        return False
+    if time.monotonic()>=deadline or not chest_focus_game():return False
     x,y=frame_to_screen(*hit[0][:2])
-    pydirectinput.moveTo(x,y)
-    pydirectinput.moveRel(1,0)
-    time.sleep(.05)
-    tick(scan_retry=False)
     fresh=recording_guarded_result(grab_screen())
-    if not fresh or max(abs(a-b) for a,b in zip(hit[0][:2],fresh[0][:2]))>15:
-        return False
+    if not fresh or max(abs(a-b) for a,b in zip(hit[0][:2],fresh[0][:2]))>15:return False
     nx,ny=frame_to_screen(*fresh[0][:2])
-    if (max(abs(nx-x),abs(ny-y))>5 or time.monotonic()>=deadline or
-            state.get('quit') or state.get('paused') or not chest_pointer_safe(x+1,y)):
-        return False
-    if pydirectinput.click() is False:return False
+    if max(abs(nx-x),abs(ny-y))>5:return False
+    def guard():
+        if state.get('quit'):raise SystemExit
+        if state.get('paused') or time.monotonic()>=deadline:raise InputRejected('paused or deadline reached')
+    try:
+        positioned_click(pydirectinput,nx,ny,sleep=time.sleep,guard=guard,
+            pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(*fresh[0][:2])==(nx,ny))
+    except InputRejected:return False
     log('Recording: native Retry dispatched before non-Result recording; awaiting start')
     return True
 
@@ -3746,7 +3748,8 @@ def is_game_disconnect(reason):
     """Only genuine on-screen disconnections, never manual !reconnect or a failsafe."""
     reason = str(reason).lower()
     return ('disconnect image' in reason or 'reconnect button detected' in reason
-            or 'leave dialog' in reason or 'leave-only disconnect' in reason)
+            or 'leave dialog' in reason or 'leave-only disconnect' in reason
+            or 'universal disconnect' in reason)
 
 
 def notify_disconnect_once(reason):
@@ -6370,7 +6373,7 @@ def grab_screen():
                 img = _to_points(img)  # unchanged Retina/monitor behavior in Legacy mode
             scale = (FORCE_SCALE if FORCE_SCALE else area["height"] / BASE_HEIGHT)
             # An all-black frame means the monitor is off (or going to sleep).
-            if img.max() == 0:
+            if img.max() == 0 and not state.get("reconnecting"):
                 raise OSError("All-black frame - monitor appears to be of")
             if _monitor_was_off:
                 _monitor_was_off = False
@@ -6596,12 +6599,13 @@ def find_retry(screen):
     Not 1080p: the size that matched last time (settings "retry_scale", saved in the json) is
     tried first. Only when it misses are the other sizes (RETRY_SCALES) tried - and if one of
     those matches, it becomes the saved size from then on."""
+    from thebums_universal_reconnect import modal_present
     global _retry_scans
     if abs(_scale - 1.0) <= 0.01:
         found = _match_retry(screen, None)
         if not found:
             found = _hybrid_retry_candidate(screen)
-        return found[:2] if found else None
+        return found[:2] if found and not modal_present(screen) else None
     if RETRY_DEBUG:
         _log_retry_score(screen, RETRY_SCALES)
     saved = settings.get("retry_scale")
@@ -6620,7 +6624,7 @@ def find_retry(screen):
                         "- saved, it is tried first from now on")
     if not found:
         found = _hybrid_retry_candidate(screen, [saved] if saved else RETRY_SCALES)
-    return found[:2] if found else None
+    return found[:2] if found and not modal_present(screen) else None
 
 
 def _retry_watch_capture(sct):
@@ -6673,6 +6677,8 @@ def _retry_watch_match(frame, count):
     # Retry is in the game's central bottom results panel, not in macro logs / HUD labels.
     if not _retry_inside_panel(found[0], frame):
         return None
+    if universal_rc.modal_present(frame):
+        return None
     return found
 
 
@@ -6712,17 +6718,15 @@ def _retry_watch_worker(stop):
                         # Keep OpenCV and confirm twice on shared frames.
                         leave_hit=image_rc.find_leave_disconnect(frame) is not None
                         kind='leave' if leave_hit else 'reconnect' if hit else None
-                        previous=state.get('_rc_watch_kind')
-                        rc_count=(state.get('_rc_watch_count',0)+1
-                                  if kind is not None and kind==previous else
-                                  1 if kind else 0)
-                        state['_rc_watch_kind']=kind
-                        state['_rc_watch_count']=rc_count
-                        with _rc_watch_lock:
-                            _rc_watch_hit=time.monotonic() if rc_count>=2 else 0.0
+                        if (kind is None and settings['reconnect'].get('method')=='image'
+                                and universal_rc.modal_present(frame)):
+                            kind='universal'
+                        publish_reconnect_observation(kind,captured_at)
                     # Keep Retry verification prioritized near results; slower
                     # while combat animation is active to reduce CPU.
                     retry_scan = _watchdog_scan_retry(n)
+                    if state.get('_rc_watch_kind'):
+                        retry_scan = False
                     if frame is not None and retry_scan and state.get('recording_input_active'):
                         rec_hit=recording_guarded_result(frame)
                         found=(*rec_hit,1.) if rec_hit else None
@@ -6954,11 +6958,8 @@ def look_up(check, total=None, pixels=None):
 
 
 def click_middle(cx, cy):
-    pydirectinput.moveTo(cx, cy)
-    time.sleep(0.05)
-    pydirectinput.moveRel(1, 0)
-    time.sleep(0.05)
-    pydirectinput.click()
+    from thebums_input import positioned_click
+    return positioned_click(pydirectinput,cx,cy,sleep=time.sleep)
 
 
 def rescue_clicks(debug=False, reason=None):
@@ -7193,14 +7194,15 @@ def make_modifier_runner(matcher, mode, profile, capture, convert, check, progre
         foreground();pydirectinput.moveTo(x,y);foreground()
         if not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: focus or pointer changed')
     def safe_click(hit):
-        x,y=convert(hit.x,hit.y);move_safe(x,y);check()
-        time.sleep(.05);pydirectinput.moveRel(1,0);time.sleep(.05)
-        foreground()
-        if convert(hit.x,hit.y)!=(x,y) or not chest_pointer_safe(x,y):raise image_rc.ReconnectError('Modifiers: target changed before click')
-        if pydirectinput.click() is False:
-            raise image_rc.ReconnectError('Modifiers: click rejected')
+        from thebums_input import positioned_click, InputRejected
+        x,y=convert(hit.x,hit.y)
+        try:
+            positioned_click(pydirectinput,x,y,sleep=time.sleep,guard=foreground,
+                pointer_safe=chest_pointer_safe,geometry_safe=lambda:convert(hit.x,hit.y)==(x,y))
+        except InputRejected as exc:
+            raise image_rc.ReconnectError('Modifiers: '+str(exc)) from exc
         if hit.name!='start':
-            # Give Roblox time to consume the click before removing hover.
+            # Preserve modifier-specific post-click hover removal.
             time.sleep(.15)
             nx,ny=convert(960,310);move_safe(nx,ny)
     def safe_scroll(hit,direction):
@@ -7273,6 +7275,81 @@ def start_modifier_test(mode, selected, start_after=False):
         ev.put(('status','waiting'))
 
 
+
+def start_reconnect_test(from_screen, start_after=False):
+    """Manual Windows test using production entry/step gates; no combat or accounting."""
+    global worker
+    if from_screen not in ('game_page','slot'):
+        raise image_rc.ReconnectError('Choose Game Page or Slot A')
+    with _update_install_guard:
+        if running() or failsafe_test_running():raise image_rc.ReconnectError('Stop the current macro or test first')
+        if any(_update.get(k) for k in ('install_launched','handoff_pending','handoff_uncertain')):
+            raise image_rc.ReconnectError('An application update is pending')
+        if not IS_WIN or settings.get('background_mode'):
+            raise image_rc.ReconnectError('Reconnect test requires Windows Standard Mode')
+        if settings['reconnect'].get('method')!='image' or reconnect_missing():
+            raise image_rc.ReconnectError('Complete the Image Recognition reconnect settings first')
+        state.update(quit=False,paused=False,phase_status='waiting',manual_start=False,
+                     reconnecting=False,mission_t0=None,retry_processing=False,rescuing=False)
+        def work():
+            global _sct,_monitor,_scale,_capture_rect,_adaptive_run_enabled
+            global _background_run_enabled,_background_backend,_standard_guard
+            global _start_template,_retry_template,_attack_start_template,_female_buff_hud
+            outcome='Reconnect test cancelled';success=False
+            saved_raid_templates=dict(_raid_templates)
+            saved=(_sct,_monitor,_scale,_capture_rect,_adaptive_run_enabled,_background_run_enabled,
+                   _background_backend,_standard_guard,_start_template,_retry_template,
+                   _attack_start_template,_female_buff_hud)
+            try:
+                for n in range(5,0,-1):
+                    show('Reconnect test',f'Focus Roblox in {n} seconds')
+                    log(f'Reconnect test: switch to Roblox in {n}s')
+                    for _ in range(10):
+                        if state.get('quit'):raise SystemExit
+                        time.sleep(.1)
+                _background_run_enabled=False;_background_backend=None;_standard_guard=None
+                _adaptive_run_enabled=bool(settings.get('adaptive_resolution',False))
+                _capture_rect=None
+                if settings.get('auto_monitor',True):auto_detect_roblox_monitor()
+                _sct=mss.mss();_monitor=pick_monitor(_sct.monitors)
+                _scale=_screen_scale()
+                if not roblox_area() or _BackgroundRobloxWindow().unfocused():
+                    raise image_rc.ReconnectError('Focus the Roblox window before testing')
+                if start_after:
+                    _start_template=load_quality_templates(START_TEMPLATE_FILE)
+                    _retry_template=load_quality_templates(TEMPLATE_FILE)
+                    _attack_start_template=None;_female_buff_hud=None
+                    _raid_templates.clear()
+                    for kind,filename in (('skip',RAID_SKIP_FILE),('skip_text','raid_skip_text.png')):
+                        try:_raid_templates[kind]=load_quality_templates(filename)
+                        except FileNotFoundError:pass
+                    if settings['family']=='Female Raid' or custom_native_meta().get('native_profile')=='female':
+                        _female_buff_hud=BuffHUD({k:load_template('buff_'+k+'.png') for k in BUFF_TEMPLATE_NAMES})
+                    if settings['family'] in COLOSSAL_RAIDS or custom_native_meta().get('native_profile')=='attack':
+                        _attack_start_template=load_quality_templates(ATTACK_START_FILE)
+                if not image_reconnect_rejoin('Manual reconnect test',test_from=from_screen,test_start=start_after):
+                    raise image_rc.ReconnectError('Reconnect test did not finish')
+                success=True
+                outcome=('Reconnect test passed: game started; combat macro not running' if start_after
+                         else 'Reconnect test passed: room ready; START not clicked')
+            except SystemExit:pass
+            except Exception as exc:outcome='Reconnect test failed: '+str(exc)
+            finally:
+                release_all_keys()
+                with _sct_lock:
+                    if _sct is not None and _sct is not saved[0]:
+                        try:_sct.close()
+                        except Exception:pass
+                (_sct,_monitor,_scale,_capture_rect,_adaptive_run_enabled,_background_run_enabled,
+                 _background_backend,_standard_guard,_start_template,_retry_template,
+                 _attack_start_template,_female_buff_hud)=saved
+                _raid_templates.clear();_raid_templates.update(saved_raid_templates)
+                state.update(quit=False,paused=False,reconnecting=False,mission_t0=None,
+                             manual_start=False,retry_processing=False,rescuing=False)
+                log(outcome);ev.put(('done',));ev.put(('reconnect_test_result',outcome,success,start_after))
+        worker=threading.Thread(target=work,daemon=True);worker.start()
+        ev.put(('status','waiting'))
+
 def reconnect_clicks():
     """After the rejoin: click the picked coordinates one by one (the 4 shared ones, then the 4 of
     the Missions / Raids tab). The first click (Pick a slot) waits until the Select picture is on
@@ -7309,11 +7386,15 @@ def reconnect_clicks():
                 px,py=frame_to_screen(hit.x,hit.y)
                 if abs(x-px)>max(12,hit.width*_scale/2) or abs(y-py)>max(8,hit.height*_scale/2):
                     raise image_rc.ReconnectError('Modifiers: saved START coordinate differs from verified control')
-                pydirectinput.moveTo(x,y)
-                if state.get('quit'):raise SystemExit
-                if state.get('paused') or not chest_pointer_safe(x,y):
-                    raise image_rc.ReconnectError('Modifiers: START target unsafe')
-                pydirectinput.click()
+                from thebums_input import positioned_click, InputRejected
+                def start_guard():
+                    if state.get('quit'):raise SystemExit
+                    if state.get('paused'):raise image_rc.ReconnectError('Modifiers: START paused')
+                try:
+                    positioned_click(pydirectinput,x,y,sleep=time.sleep,guard=start_guard,
+                        pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(hit.x,hit.y)==(px,py))
+                except InputRejected as exc:
+                    raise image_rc.ReconnectError('Modifiers: '+str(exc)) from exc
             except image_rc.ReconnectError as exc:
                 log(str(exc));return False
             continue
@@ -7370,7 +7451,7 @@ def _image_reconnect_progress(i, total, label, stage, attempt):
     # Never include PS codes or credentials in this event or log.
     ev.put(('reconnect_progress', i, total, label, stage, attempt))
     show('Auto Reconnect', f'Step {i}/{total} · {label} · {stage} · Attempt {attempt}/3')
-    if stage in ('Confirmed','Retrying'):
+    if stage in ('Confirmed','Retrying','Typing','Verifying'):
         log(f'Reconnect step {i}/{total}: {label} — {stage}')
 
 
@@ -7427,7 +7508,7 @@ def _type_private_server_code(code, key_api, guard_focus, pause=time.sleep, caps
     guard_focus()
 
 
-def image_reconnect_rejoin(reason):
+def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
     """Reconnect button -> Slot A -> chosen server -> selected mission/raid -> verified HUD.
     The whole state route is restarted if another disconnect appears.
     """
@@ -7448,21 +7529,25 @@ def image_reconnect_rejoin(reason):
             hit = vn_popup_locate(frame,popup_folder)
             if hit is None:return frame
             check()
+            from thebums_input import positioned_click, InputRejected
             px,py=frame_to_screen(*hit[:2])
-            pydirectinput.moveTo(px,py)
-            time.sleep(.5)
-            if state.get('quit'):raise SystemExit
-            if state.get('paused'):raise image_rc.ReconnectError('VN popup: paused')
             fresh=grab_screen()
             current=vn_popup_locate(fresh,popup_folder)
             if current is None:return fresh
             if max(abs(current[0]-hit[0]),abs(current[1]-hit[1]))>8:
                 frame=fresh
                 continue
-            if frame_to_screen(*current[:2])!=(px,py) or not chest_pointer_safe(px,py):
-                raise image_rc.ReconnectError('VN popup: focus or geometry changed')
-            if pydirectinput.click() is False:
-                raise image_rc.ReconnectError('VN popup: click rejected')
+            if frame_to_screen(*current[:2])!=(px,py):
+                raise image_rc.ReconnectError('VN popup: geometry changed')
+            def popup_guard():
+                if state.get('quit'):raise SystemExit
+                if state.get('paused') or time.monotonic()>=route_deadline:
+                    raise image_rc.ReconnectError('VN popup: paused or timed out')
+            try:
+                positioned_click(pydirectinput,px,py,sleep=time.sleep,guard=popup_guard,
+                    pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(*current[:2])==(px,py))
+            except InputRejected as exc:
+                raise image_rc.ReconnectError('VN popup: '+str(exc)) from exc
             log('Image Reconnect: clicked verified Roblox - VN close; awaiting disappearance')
             for _ in range(5):
                 check();time.sleep(.10)
@@ -7470,43 +7555,90 @@ def image_reconnect_rejoin(reason):
         if vn_popup_locate(frame,popup_folder):
             raise image_rc.ReconnectError('Roblox - VN popup still present')
         return frame
+    route_deadline=time.monotonic()+1200.
     def check():
-        tick(scan_retry=False) # handles Pause/Stop; Retry watchdog is disabled while reconnecting
+        if test_from is not None:
+            if state.get('quit'):raise SystemExit
+            while state.get('paused'):
+                if state.get('quit'):raise SystemExit
+                time.sleep(.1)
+        else:
+            tick(scan_retry=False) # handles Pause/Stop; Retry watchdog is disabled while reconnecting
+        if time.monotonic()>=route_deadline:
+            raise adaptive_rc.Limit('Image Reconnect total time budget exceeded')
     def disconnect(frame):
         return (matcher.find(frame, 'reconnect') is not None or
-                image_rc.find_leave_disconnect(frame) is not None)
+                image_rc.find_leave_disconnect(frame) is not None or
+                universal_rc.modal_present(frame))
     def click(match):
         px, py=frame_to_screen(match.x,match.y)
+        if getattr(match, 'source', '') in ('universal_ocr','universal_geometry'):
+            if state.get('quit'):raise SystemExit
+            if state.get('paused') or not IS_WIN or _background_run_enabled:
+                raise universal_rc.UnsafeDisconnect('Universal reconnect needs foreground Windows Roblox')
+            fresh=universal_rc.detect(capture(),fresh=True)
+            again=fresh.choose((match.name,)) if fresh else None
+            if not universal_rc.same(match,again) or frame_to_screen(again.x,again.y)!=(px,py):
+                raise image_rc.NewDisconnect('Universal button changed before mouse move')
+            def universal_guard():
+                if state.get('quit'):raise SystemExit
+                if state.get('paused') or time.monotonic()>=route_deadline:
+                    raise image_rc.ReconnectError('Universal reconnect paused or timed out')
+            image_rc.click_navigation_fast(again,to_screen=frame_to_screen,input_api=pydirectinput,
+                guard=universal_guard,pointer_safe=chest_pointer_safe)
+            log('Universal Reconnect: settled click dispatched for '+match.name)
+            return
         if getattr(match, 'source', '') == 'opencv_stalled_reconnect':
             # A fallback must never target another foreground application.
             if state.get('quit'):
                 raise SystemExit
             if state.get('paused') or not IS_WIN or _background_run_enabled:
                 raise image_rc.ReconnectError('Stalled Reconnect Leave requires foreground Windows Roblox')
-            pydirectinput.moveTo(px,py)
-            time.sleep(RECONNECT_MOVE_SETTLE_DELAY)
-            if (state.get('quit') or state.get('paused') or not chest_pointer_safe(px,py)):
-                raise image_rc.ReconnectError('Stalled Reconnect Leave blocked: Roblox focus/target changed')
-            if pydirectinput.click() is False:
-                raise image_rc.ReconnectError('Reconnect Leave click rejected')
+            def guard_stalled_leave():
+                if state.get('quit'):raise SystemExit
+                if state.get('paused') or time.monotonic()>=route_deadline:
+                    raise image_rc.ReconnectError('Stalled Reconnect Leave paused or timed out')
+            image_rc.click_navigation_fast(match,to_screen=frame_to_screen,input_api=pydirectinput,
+                guard=guard_stalled_leave,pointer_safe=chest_pointer_safe)
             log('Image Reconnect: clicked verified Leave after stalled Reconnect')
             return
+        # Ordinary image-route navigation uses a fresh match from the caller.
+        # Do not match a color-sensitive button after hover. Preserve
+        # the separate Universal/Leave safety paths above and the legacy
+        # platform/background implementation below.
+        def guard_navigation():
+            if state.get('quit'):raise SystemExit
+            if state.get('paused'):raise image_rc.ReconnectError('Paused before reconnect navigation click')
+            if time.monotonic()>=route_deadline:raise adaptive_rc.Limit('Reconnect time budget exceeded')
+        if IS_WIN and not _background_run_enabled:
+            try:
+                if getattr(match, 'name', '') == 'codes':
+                    clicked=image_rc.click_codes_fast(match,matcher=matcher,capture=capture,
+                        disconnect=disconnect,to_screen=frame_to_screen,input_api=pydirectinput,
+                        guard=guard_navigation,pointer_safe=chest_pointer_safe)
+                    log('Image Reconnect: CODES click sent; waiting for private server panel' if clicked else
+                        'Image Reconnect: private server panel already visible; CODES click skipped')
+                else:
+                    image_rc.click_navigation_fast(match,to_screen=frame_to_screen,input_api=pydirectinput,
+                        guard=guard_navigation,pointer_safe=chest_pointer_safe)
+                    log('Image Reconnect: settled click dispatched for '+str(match.name)+'; awaiting visual confirmation')
+            except image_rc.ReconnectError as exc:
+                log('Image Reconnect: '+str(match.name)+' input rejected: '+str(exc))
+                raise
+            return
+        # Preserve the special START guard outside foreground Standard Mode.
         if getattr(match, 'name', '') in ('start','raid_start') and profile:
             if state.get('quit'):raise SystemExit
             if state.get('paused'):raise image_rc.ReconnectError('Modifiers: paused before START')
-            pydirectinput.moveTo(px,py)
-            time.sleep(RECONNECT_MOVE_SETTLE_DELAY)
-            if state.get('quit'):raise SystemExit
-            if state.get('paused') or not chest_pointer_safe(px,py):
-                raise image_rc.ReconnectError('Modifiers: START target unsafe')
-            if pydirectinput.click() is False:
-                raise image_rc.ReconnectError('Modifiers: START click rejected')
+            from thebums_input import positioned_click, InputRejected
+            try:
+                positioned_click(pydirectinput,px,py,sleep=time.sleep,guard=guard_navigation,
+                    pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(match.x,match.y)==(px,py),
+                    settle=RECONNECT_MOVE_SETTLE_DELAY)
+            except InputRejected as exc:
+                raise image_rc.ReconnectError('Modifiers: '+str(exc)) from exc
             return
-        # Restore established v1.4.6 move -> nudge -> click sequence for
-        # ordinary navigation, including the VIP/PS input field. The existing
-        # foreground input proxy still protects against foreign-window clicks.
-        if state.get('quit'):raise SystemExit
-        if state.get('paused'):raise image_rc.ReconnectError('Paused before reconnect navigation click')
+        guard_navigation()
         click_middle(px,py)
         log('Image Reconnect: click dispatched for '+str(match.name)+'; awaiting visual confirmation')
     def scroll_home(hit):
@@ -7552,6 +7684,10 @@ def image_reconnect_rejoin(reason):
         def guard_focus():
             if state['quit']:
                 raise SystemExit
+            if state.get('paused'):
+                raise image_rc.ReconnectError('Private server code entry interrupted by Pause')
+            if time.monotonic()>=route_deadline:
+                raise adaptive_rc.Limit('Private server code entry time budget exceeded')
             if ps_focus_backend is not None and ps_focus_backend.unfocused():
                 raise BackgroundModeUnavailable(
                     'PS Code entry stopped: focus Roblox before continuing in Standard Mode.')
@@ -7562,6 +7698,13 @@ def image_reconnect_rejoin(reason):
     if destination != 'mission':
         _attack_skip.update(next_scan=0., last_press=-100., last_seen=-100., streak=0, busy=False)
     def mission_ready(frame):
+        if test_from is not None:
+            # The manual test confirms the game entered, but never sends intro
+            # Skip or combat keys and never calls find_retry (which can save scale).
+            if destination=='mission':
+                return bool(_start_template and find_quality_template(frame,_start_template,START_THRESHOLD))
+            if any(raid_skip_observation(frame)):return True
+            return female_human_ready(frame) if destination=='female' else attack_titan_start_icon_visible(frame)
         rec_meta=custom_recording_meta()
         if rec_meta:
             origin=rec_meta.get('recording_start','result')
@@ -7578,99 +7721,132 @@ def image_reconnect_rejoin(reason):
             # This callback runs only after the verified Raid START click.
             return raid_start_ready(frame, reconnect=True)
         return bool(_start_template and find_quality_template(frame,_start_template,START_THRESHOLD))
+    def observe_entry(frame):
+        return not disconnect(frame) and bool(matcher.slot_a_select(frame) or image_rc.find_roblox_home_game(frame)
+                    or image_rc.find_roblox_game_play(frame) or image_rc.find_roblox_home_shell(frame))
+    def legacy_navigator():
+        nav=image_rc.RobloxLeaveNavigator(matcher,capture,click,check,_image_reconnect_progress,scroll_home=scroll_home)
+        nav.unknown_disconnect=universal_after_old
+        nav.interrupt_disconnect=disconnect
+        return nav
+    def legacy_transition(frame):
+        if image_rc.find_leave_disconnect(frame) or matcher.find(frame,'reconnect'):
+            raise image_rc.NewDisconnect('Known legacy disconnect returned during universal recovery')
+    def universal_after_old(frame):
+        if image_rc.find_leave_disconnect(frame) or matcher.find(frame,'reconnect'):
+            return False
+        dialog=universal_rc.detect(frame)
+        if dialog is None:return False
+        log('Universal Reconnect: new dialog; using additive geometry/OCR fallback')
+        nav=universal_rc.Navigator(capture,click,check,observe_entry,
+            lambda f: legacy_navigator().run(first_frame=f),
+            report=lambda f,d,r: universal_rc.collect(f,d,os.path.join(data_dir(),'disconnect_diagnostics'),r),
+            legacy_transition=legacy_transition)
+        nav.run(frame,dialog)
+        return True
     reconnect_pending = False
+    completed = False
     attempt = 0
     try:
         while True:
             check()
             attempt += 1
+            if attempt>6:raise adaptive_rc.Limit('Image Reconnect route attempt budget exhausted')
             log(f'Image Reconnect: route attempt {attempt} (Stop to cancel)')
             try:
-                # When the Roblox reconnect prompt is visible, press it first.
-                # If already at the slot screen, resume from that known screen.
-                frame=capture()
+                # Entry is a verified screen state, not the absence of a match.
+                # All recovery handlers remain the original input owners.
+                scanner=adaptive_rc.EntryScanner(matcher,image_rc,universal_rc)
+                entry_labels={'slot':'Slot A','game_page':'Game Page','home_game':'Roblox Home - Game Card',
+                              'home_shell':'Roblox Home','leave':'Leave dialog','reconnect':'Reconnect dialog',
+                              'disconnect':'Disconnect dialog','unknown':'Waiting for a recognizable screen'}
+                def entry_progress(kind):
+                    _image_reconnect_progress(0,10,entry_labels[kind],'Detecting',attempt)
+                    log('Auto Reconnect screen: '+entry_labels[kind])
+                def entry_wait():
+                    return adaptive_rc.wait_for_entry(scanner,capture,check,entry_progress)
                 if reconnect_pending:
                     log('Image Reconnect: previous click unresolved; checking Home/Slot A or verified Leave')
-                    image_rc.RobloxLeaveNavigator(
-                        matcher,capture,click,check,_image_reconnect_progress,
-                        scroll_home=scroll_home
-                    ).wait_after_reconnect()
-                    reconnect_pending = False
-                    frame=capture()
-                # New Leave-only disconnect: leave Roblox's error modal, pick
-                # the AOT:R game from Home, press Play, then use the existing
-                # verified Slot A -> selected-server route unchanged.
-                # Also resume safely from Home/detail if a previous retry
-                # already clicked Leave or the game tile.
-                leave_hit = image_rc.find_leave_disconnect(frame)
-                if ((attempt > 1 or str(reason).startswith('chest recovery:'))
-                        and not leave_hit and not matcher.find(frame, 'reconnect')
-                        and not matcher.slot_a_select(frame)
-                        and not image_rc.find_roblox_home_game(frame)
-                        and not image_rc.find_roblox_game_play(frame)
-                        and not image_rc.find_roblox_home_shell(frame)):
-                    log('Image Reconnect: no verified entry screen; restarting game via existing rejoin route')
+                    legacy_navigator().wait_after_reconnect()
+                    reconnect_pending=False
+                try:
+                    observed,frame=entry_wait()
+                except adaptive_rc.Limit as exc:
+                    # Keep the existing relaunch recovery for ordinary runs only,
+                    # but never on a single failed recognition or in a manual test.
+                    if test_from is not None or (attempt==1 and not str(reason).startswith('chest recovery:')):
+                        raise image_rc.ReconnectError(str(exc)) from exc
+                    check();log('Image Reconnect: entry scan timed out; existing game relaunch fallback')
                     reconnect_launch(reason)
-                    frame = capture()
-                    leave_hit = image_rc.find_leave_disconnect(frame)
-                if leave_hit and leave_hit.source == 'opencv_error_256':
-                    log('Image Reconnect: Error 256 detected; using Leave -> game Play -> Slot A')
-                if (leave_hit or
-                        image_rc.find_roblox_home_game(frame) or
-                        image_rc.find_roblox_game_play(frame) or
-                        image_rc.find_roblox_home_shell(frame)):
-                    image_rc.RobloxLeaveNavigator(
-                        matcher,capture,click,check,_image_reconnect_progress,
-                        scroll_home=scroll_home
-                    ).run(first_frame=frame)
-                    frame=capture()
-                hit=matcher.find(frame,'reconnect')
-                if hit:
-                    # Both disconnect styles require stable, fresh image
-                    # verification. The original Reconnect button is no
-                    # exception, even when OpenCV exceeds its normal threshold.
-                    check()
-                    time.sleep(.25)
-                    fresh_frame=capture()
-                    if image_rc.find_leave_disconnect(fresh_frame):
-                        raise image_rc.NewDisconnect(
-                            'Leave dialog replaced Reconnect before clicking')
-                    fresh_hit=matcher.find(fresh_frame,'reconnect')
-                    if (fresh_hit is None or abs(fresh_hit.x-hit.x)>16 or
-                            abs(fresh_hit.y-hit.y)>16):
-                        raise image_rc.ReconnectError(
-                            'Reconnect button not stable across two screenshots')
-                    hit=fresh_hit
-                    _image_reconnect_progress(0,10,'Reconnect','Clicking',attempt)
-                    click(hit)
-                    reconnect_pending = True
-                    image_rc.RobloxLeaveNavigator(
-                        matcher,capture,click,check,_image_reconnect_progress,
-                        scroll_home=scroll_home
-                    ).wait_after_reconnect()
-                    reconnect_pending = False
+                    try:observed,frame=entry_wait()
+                    except adaptive_rc.Limit as retry_exc:raise image_rc.ReconnectError(str(retry_exc)) from retry_exc
+                if test_from is not None and attempt==1 and observed.kind!=test_from:
+                    raise universal_rc.UnsafeDisconnect('Test starting screen does not match: '+entry_labels[observed.kind])
+                for entry_attempt in range(6):
+                    check();kind=observed.kind
+                    if kind=='slot':break
+                    if kind=='reconnect':
+                        # Entry scanner already checked two captures; repeat immediately
+                        # before the click to reject a late dialog change.
+                        fresh=capture();again=scanner.scan(fresh)
+                        if not again or again.kind!='reconnect' or abs(again.hit.x-observed.hit.x)>16 or abs(again.hit.y-observed.hit.y)>16:
+                            raise image_rc.NewDisconnect('Reconnect screen changed before click')
+                        _image_reconnect_progress(0,10,'Reconnect','Clicking',attempt)
+                        click(again.hit);reconnect_pending=True
+                        legacy_navigator().wait_after_reconnect();reconnect_pending=False
+                    elif kind=='disconnect':
+                        if not universal_after_old(frame):raise image_rc.NewDisconnect('Disconnect dialog changed before recovery')
+                    else:
+                        # Error 256 / Leave-only / Home / Game Page preserve the existing navigator.
+                        if kind=='leave' and observed.hit.source=='opencv_error_256':
+                            log('Image Reconnect: Error 256 detected; using Leave -> game Play -> Slot A')
+                        legacy_navigator().run(first_frame=frame)
+                    # A handler returning success is not enough: inspect again.
+                    try:observed,frame=entry_wait()
+                    except adaptive_rc.Limit as exc:raise image_rc.ReconnectError(str(exc)) from exc
+                else:raise image_rc.ReconnectError('Entry recovery transition limit reached')
+                log('Auto Reconnect screen verified: Slot A; starting selected route')
                 modifier_options = ({'before_start': lambda: restore_reconnect_modifiers(matcher, *profile)}
                                     if profile else {})
                 flow=image_rc.ImageReconnectFlow(
                     matcher,capture,click,check,disconnect,_image_reconnect_progress,
                     enter_code,mission_ready,
                     server_mode=settings['reconnect'].get('server_mode','public'),
-                    ps_code=settings['reconnect'].get('ps_code',''), destination=destination, **modifier_options)
+                    ps_code=settings['reconnect'].get('ps_code',''), destination=destination,
+                    adaptive=True, adaptive_entry=lambda f: (image_rc.find_roblox_home_game(f) or image_rc.find_roblox_game_play(f) or image_rc.find_roblox_home_shell(f)),
+                    **modifier_options)
+                flow.stop_before_start=bool(test_from is not None and not test_start)
                 flow.run()
+                if test_from is not None:
+                    completed=True
+                    ev.put(('reconnect_done',))
+                    return True
                 log(f'Image Reconnect confirmed: {destination} HUD visible; resuming selected macro')
                 state['disconnect_alert_sent'] = False
+                rearm_image_reconnect()
+                completed = True
                 try:session_history().record('reconnect_completed',method='image')
                 except OSError:pass
                 ev.put(('reconnect_done',))
                 return True
+            except universal_rc.UnsafeDisconnect as exc:
+                log(f'Universal Reconnect stopped safely: {exc}')
+                release_all_keys()
+                if test_from is not None:raise image_rc.ReconnectError(str(exc)) from exc
+                notify_async(f'Universal Reconnect stopped: {exc}')
+                raise SystemExit
             except image_rc.NewDisconnect:
+                reconnect_pending=False
                 log('Another Roblox disconnect appeared during navigation; restarting route')
                 release_all_keys()
             except image_rc.ReconnectError as exc:
+                reconnect_pending=False
                 log(f'Image Reconnect verification failed: {exc}')
                 release_all_keys()
             # A failed verification is recoverable. Keep waiting/retrying until
             # the user stops; never skip a gate or click an unknown position.
+            if test_from is not None:
+                raise image_rc.ReconnectError('Reconnect test did not complete; see Activity for the failed screen/step')
             if attempt == RECONNECT_MAX_ATTEMPTS:
                 capture_error_snapshot('reconnect_retrying')
                 notify_async('Image Reconnect still retrying; Stop to cancel.')
@@ -7678,9 +7854,16 @@ def image_reconnect_rejoin(reason):
             show('Reconnecting', f'Verification failed; retrying in {delay}s')
             for _ in range(delay * 5):
                 check();time.sleep(.2)
+    except adaptive_rc.Limit as exc:
+        log(f'Adaptive Reconnect stopped safely: {exc}')
+        release_all_keys()
+        if test_from is not None:raise image_rc.ReconnectError(str(exc)) from exc
+        notify_async(f'Adaptive Reconnect stopped: {exc}')
+        raise SystemExit
     finally:
         state['reconnecting']=False
-        state['rc_next']=time.time()+RECONNECT_COOLDOWN
+        if not completed:
+            state['rc_next']=time.time()+RECONNECT_COOLDOWN
 
 
 def reconnect_rejoin(reason="the Disconnect Image was seen"):
@@ -7726,6 +7909,30 @@ _rc_watch_hit = 0.0
 _rc_watch_lock = threading.Lock()
 
 
+def publish_reconnect_observation(kind,captured_at):
+    """Discard frames captured before a completed image reconnect."""
+    global _rc_watch_hit
+    with _rc_watch_lock:
+        if captured_at < state.get('_rc_accept_after',0.):return
+        previous=state.get('_rc_watch_kind')
+        count=(state.get('_rc_watch_count',0)+1 if kind is not None and kind==previous else 1 if kind else 0)
+        state['_rc_watch_kind']=kind
+        state['_rc_watch_count']=count
+        # Freshness is capture time, not the end of a slow scan.
+        _rc_watch_hit=captured_at if count>=2 else 0.
+
+
+def rearm_image_reconnect():
+    """Allow another genuine disconnect immediately, not a stale modal."""
+    global _rc_watch_hit
+    with _rc_watch_lock:
+        state['_rc_accept_after']=time.monotonic()
+        state['_rc_watch_count']=0
+        state['_rc_watch_kind']=None
+        _rc_watch_hit=0.
+    state['rc_next']=time.time()+RECONNECT_CHECK_INTERVAL
+
+
 def reconnect_watchdog_hit():
     with _rc_watch_lock:
         return bool(_rc_watch_hit and time.monotonic()-_rc_watch_hit < 1.8)
@@ -7766,6 +7973,8 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
         if reconnect_watchdog_hit():
             if state.get('_rc_watch_kind')=='leave':
                 raise Disconnected('Leave dialog detected by image watchdog')
+            if state.get('_rc_watch_kind')=='universal':
+                raise Disconnected('Universal disconnect detected by image watchdog')
             raise Disconnected('Reconnect button detected by image watchdog')
     # A passive Retry hit cached before entering the Reconnect flow must not
     # interrupt a verified Leave -> Home -> Slot A navigation.
@@ -7788,6 +7997,8 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
             if (settings['reconnect'].get('method') == 'image' and
                     image_rc.find_scaled_reconnect(frame, _disconnect_template.get('normal'))):
                 raise Disconnected('Scaled Reconnect dialog detected by foreground scan')
+            if (settings['reconnect'].get('method')=='image' and universal_rc.modal_present(frame)):
+                raise Disconnected('Universal disconnect detected by foreground scan')
     # Also runs in rescue_clicks and waits that deliberately disable ordinary scans.
     if not state.get("recording_input_active"):
         extra_failsafe_check()
@@ -7876,17 +8087,15 @@ def double_tap(key):
 def click_at(x, y, tw, th):
     x += random.randint(-tw // 6, tw // 6)
     y += random.randint(-th // 6, th // 6)
-    pydirectinput.moveTo(x, y)
-    time.sleep(random.uniform(0.08, 0.2))
-    pydirectinput.moveRel(1, 0)
-    time.sleep(0.05)
+    from thebums_input import prepare_pointer, dispatch_click
+    prepare_pointer(pydirectinput,x, y,sleep=time.sleep,settle=random.uniform(0.08,0.2))
     # spam the button for a moment instead of one click (stop still works)
     end = time.time() + tv("Movement", "retry_click_time")
     interval = tv("Movement", "retry_click_interval")
     while True:
         if state["quit"]:
             raise SystemExit
-        pydirectinput.click()
+        dispatch_click(pydirectinput)
         remaining = end - time.time()
         if remaining <= 0:
             break
@@ -8547,17 +8756,15 @@ def raid_click_spam(x, y, seconds, interval, label, jitter=2):
     """Move onto a screen spot and click it over and over for `seconds` (stop / pause still work)."""
     x += random.randint(-jitter, jitter)
     y += random.randint(-jitter, jitter)
-    pydirectinput.moveTo(int(x), int(y))
-    time.sleep(random.uniform(0.08, 0.2))
-    pydirectinput.moveRel(1, 0)
-    time.sleep(0.05)
+    from thebums_input import prepare_pointer, dispatch_click
+    prepare_pointer(pydirectinput,int(x), int(y),sleep=time.sleep,settle=random.uniform(0.08,0.2))
     end = time.time() + seconds
     while True:
         remaining = end - time.time()
         if remaining <= 0:
             return
         detail(f"Clicking {label}... {remaining:.0f}s left")
-        pydirectinput.click()
+        dispatch_click(pydirectinput)
         wait(min(interval, max(remaining, 0.01)), scan=False)
 
 
@@ -9189,37 +9396,34 @@ def chest_pointer_safe(x, y):
 
 
 def chest_verified_click(locate, match, deadline):
-    """Move, settle, and reacquire the same control on a fresh frame before click."""
+    """Fresh visual proof before movement; use the common macro input path.
+
+    True means one click was dispatched (or its outcome is uncertain), NOT
+    that a chest opened. A paid caller must never repeat such a dispatch.
+    """
+    from thebums_input import positioned_click, InputRejected
     if not match or time.monotonic() >= deadline:
         return False
     if not chest_focus_game():
-        log("Chest input blocked: Roblox is not foreground; focus Roblox / enable Compact mode")
+        log('Chest input blocked: Roblox is not foreground')
         return False
-    x, y = frame_to_screen(*match[:2])
-    pydirectinput.moveTo(x, y)
-    pydirectinput.moveRel(1, 0)  # same mouse nudge as the established Retry/Finish click
-    time.sleep(CHEST_SETTLE)
+    x,y=frame_to_screen(*match[:2])
     chest_poll()
-    if time.monotonic() >= deadline:
-        return False
-    fresh = locate(grab_screen())
-    if not fresh or time.monotonic() >= deadline:
-        log("Chest input blocked: fresh control not verified or deadline reached")
-        return False
-    nx, ny = frame_to_screen(*fresh[:2])
-    if abs(nx-x) > 5 or abs(ny-y) > 5:
-        log("Chest input blocked: control moved before click")
-        return False  # window/control moved; reacquire next iteration
-    # A fresh capture / watchdog may have moved the cursor or changed focus.
-    pydirectinput.moveTo(nx, ny)
-    pydirectinput.moveRel(1, 0)
-    time.sleep(.05)
-    if time.monotonic() >= deadline or state.get("quit") or state.get("paused"):
-        return False
-    if not chest_pointer_safe(nx+1, ny):
-        log("Chest input blocked: cursor/focus/target changed before click")
-        return False
-    pydirectinput.click()
+    fresh=locate(grab_screen())
+    if not fresh or time.monotonic()>=deadline:return False
+    nx,ny=frame_to_screen(*fresh[:2])
+    if max(abs(nx-x),abs(ny-y))>5:return False
+    def guard():
+        if state.get('quit'):raise SystemExit
+        if state.get('paused') or time.monotonic()>=deadline:
+            raise InputRejected('paused or deadline reached')
+    try:
+        positioned_click(pydirectinput,nx,ny,sleep=time.sleep,guard=guard,
+            pointer_safe=chest_pointer_safe,
+            geometry_safe=lambda:frame_to_screen(*fresh[:2])==(nx,ny))
+    except InputRejected as exc:
+        log('Chest input: '+str(exc))
+        return exc.dispatched
     return True
 
 
@@ -9289,14 +9493,13 @@ def female_chests():
                             if chest_verified_click(locate, button, deadline):
                                 attempts += 1
                                 clicked = True
-                                log(f'Female Raid: clicked {side} OPEN ({attempts}/{max_attempts})')
-                    elif clicked or side == 'right':
+                                log(f'Female Raid: {side} OPEN input dispatched ({attempts}/{max_attempts}); awaiting visual confirmation')
+                    elif clicked:
                         if absent_since is None:
                             absent_since = now
-                        elif now-absent_since >= (.45 if clicked else 2.0):
+                        elif now-absent_since >= .45:
                             cleared = True
-                            log(f'Female Raid: {side} OPEN cleared on chest panel' if clicked else
-                                "Emperor's Trove: OPEN unavailable")
+                            log(f'Female Raid: {side} OPEN no longer visible on chest panel; opening inferred, not independently verified')
                             break
                 else:
                     absent_since = None  # animation/occlusion is not proof of opening
@@ -9306,7 +9509,7 @@ def female_chests():
                         break
                 time.sleep(.12)
             if not cleared:
-                log(f'Chest Recovery: {side} OPEN unconfirmed; skipping further clicks on this chest')
+                log(f'Chest Recovery: {side} OPEN {"unconfirmed after input" if clicked else "not verified before deadline"}; skipping further clicks on this chest')
                 capture_error_snapshot('chest_open_unconfirmed_' + side)
         chest_finish_and_retry(female_finish_button)
     finally:
@@ -9414,26 +9617,34 @@ def chest_coordinate_burst(spot, locate, seconds, interval, label, paid=False):
     if not chest_focus_game():
         log("Chest coordinate input blocked: Roblox is not foreground")
         return
-    pydirectinput.moveTo(int(spot[0]), int(spot[1]))
-    pydirectinput.moveRel(1, 0)
-    time.sleep(CHEST_SETTLE)
-    while time.monotonic() < deadline:
+    from thebums_input import prepare_pointer, dispatch_click, InputRejected
+    x,y=int(spot[0]),int(spot[1])
+    def guard():
+        if state.get('quit'):raise SystemExit
+        if state.get('paused') or time.monotonic()>=deadline:
+            raise InputRejected('paused or deadline reached')
+    try:
+        prepare_pointer(pydirectinput,x,y,sleep=time.sleep,guard=guard,pointer_safe=chest_pointer_safe,
+            geometry_safe=lambda:frame_to_screen(*match[:2])==anchor)
+    except InputRejected as exc:
+        log('Chest coordinate input blocked: '+str(exc));return
+    while time.monotonic()<deadline:
         chest_poll()
-        if time.monotonic() >= deadline:
-            return
-        fresh = locate(grab_screen())
-        if not fresh or time.monotonic() >= deadline:
-            return
-        point = frame_to_screen(*fresh[:2])
-        if max(abs(point[0]-anchor[0]), abs(point[1]-anchor[1])) > 5:
-            return
-        if not chest_pointer_safe(int(spot[0])+1, int(spot[1])):
-            log("Chest coordinate input blocked: cursor/focus/target changed")
-            return
-        pydirectinput.click()
+        if time.monotonic()>=deadline:return
+        fresh=locate(grab_screen())
+        if not fresh or time.monotonic()>=deadline:return
+        point=frame_to_screen(*fresh[:2])
+        if max(abs(point[0]-anchor[0]),abs(point[1]-anchor[1]))>5:return
+        try:
+            guard()
+            if not chest_pointer_safe(x+1,y):raise InputRejected('cursor/focus/target changed')
+            dispatch_click(pydirectinput)
+        except InputRejected as exc:
+            log('Chest coordinate input: '+str(exc));return
         if paid:
+            log('Chest Recovery: '+label+' input dispatched once; awaiting game response (not proof of opening)')
             return
-        time.sleep(max(.02, float(interval)))
+        time.sleep(max(.02,float(interval)))
 
 
 def chest_wait_panel(locate, timeout):
@@ -11770,8 +11981,8 @@ def show_compatibility_report(root):
         lines = [f"Roblox client: {info['client_size'] or 'Unavailable'}",
                  f"Monitors: {info['monitor_count']}",
                  f"Suggested monitor: {info['suggested_monitor'] or 'Unknown'}",
-                 f"Window DPI: {info['window_dpi'] or 'Unknown'}",
-                 "\n".join(info['warnings']) or 'Geometry checks passed. Gameplay recognition still needs a playtest.']
+                 f"Display scaling: {round(info['window_dpi']/96*100)}%" if info['window_dpi'] else "Display scaling: Unknown",
+                 "\n".join(screen_label(w) for w in info['warnings']) or 'Geometry checks passed. Gameplay recognition still needs a playtest.']
         messagebox.showinfo('Compatibility Check', '\n'.join(lines), parent=root)
     except Exception as exc:
         messagebox.showerror('Compatibility Check', type(exc).__name__, parent=root)
@@ -12457,10 +12668,10 @@ class App:
         if kind == "log":
             self.add_log(e[1], e[2] if len(e)>2 else None)
         elif kind == "now":
-            self.now_title.configure(text=e[1])
-            self.now_detail.configure(text=e[2])
+            self.now_title.configure(text=screen_label(e[1]))
+            self.now_detail.configure(text=screen_label(e[2]))
         elif kind == "detail":
-            self.now_detail.configure(text=e[1])
+            self.now_detail.configure(text=screen_label(e[1]))
         elif kind == "step":
             self.set_step(e[1])
         elif kind == "status":
@@ -12520,7 +12731,7 @@ class App:
         elif kind == 'reconnect_progress':
             _,i,total,label,stage,attempt=e
             self.reconnect_bar['value']=round(max(0,i-1)/max(1,total)*100)
-            self.reconnect_detail.configure(text=f'{i}/{total}  {stage}  ·  Attempt {attempt}/3')
+            self.reconnect_detail.configure(text=f'{i}/{total}  {screen_label(label)} · {screen_label(stage)} · Attempt {attempt}/3')
             if not self.reconnect_bar.winfo_manager():
                 self.reconnect_bar.pack(fill='x',pady=(6,1))
                 self.reconnect_detail.pack(fill='x')
@@ -12541,6 +12752,11 @@ class App:
             self.show_mini()
         elif kind == "stopping":
             self.hide_mini()
+        elif kind == 'reconnect_test_result':
+            _,outcome,success,started=e
+            page=getattr(self.settings_win,'rc_cfg_win',None)
+            if page is not None and page.winfo_exists():page.say(outcome,error=not success,good=success)
+            if not started or not success:self.root.deiconify()
         elif kind == 'modifier_test_result':
             _, outcome, started = e
             page = getattr(self.settings_win, 'rc_cfg_win', None)
@@ -14071,6 +14287,12 @@ class SettingsWindow(tk.Frame):
             self.preset_pending = None
             self.preset_message(str(exc), error=True)
 
+    def open_session_explorer(self):
+        from thebums_session_explorer_ui import open_explorer
+        try:events=session_history().analytics_events()
+        except OSError:events=[]
+        open_explorer(self,events)
+
     def build_analytics(self, page):
         self.utility_header(page, 'Visual summary of locally recorded sessions. '
                             'Counts come from your existing Session History; no network access.')
@@ -14080,6 +14302,7 @@ class SettingsWindow(tk.Frame):
                  font=(App.FONT, 9)).pack(side='left')
         self.flat_button(toolbar, 'Refresh', self.refresh_analytics).pack(side='right')
         self.flat_button(toolbar, 'Reset Analytics', self.reset_analytics_view).pack(side='right', padx=(0,6))
+        self.flat_button(page, "Session Explorer & Export", self.open_session_explorer).pack(anchor="w",pady=(0,6))
         self.analytics_kpis = {}
         metrics = [('sessions', 'SESSIONS', App.ACCENT),
                    ('completed', 'COMPLETED', '#34d399'),
@@ -14474,6 +14697,15 @@ class SettingsWindow(tk.Frame):
         if fam == "Female Raid" or fam in ATTACK_FAMILIES or (is_custom(fam) and (
                 custom_macro_type(fam) == "raid" or custom_uses_chest(fam))):
             self.build_chest_card(self.fs_slot)         # openchest() clicks these spots
+
+    def open_performance_check(self):
+        from thebums_performance_ui import open_performance
+        def logs():
+            with _recent_logs_lock:return list(_recent_logs)
+        def counts():
+            with _shared_scan_lock:return _shared_scan_counts['published'],_shared_scan_counts['reused']
+        open_performance(self,compatibility=current_compatibility_report,logs=logs,counts=counts,
+                         running=running,resolve=lambda name:override_path(name) or asset_path(name))
 
     def save_performance_mode(self):
         # Affect passive scan rate only; NEVER relax Retry/Reconnect confidence.
@@ -14935,6 +15167,7 @@ class SettingsWindow(tk.Frame):
                            value=value,command=self.save_performance_mode,bg=App.CARD,
                            fg=App.TEXT,selectcolor=App.LOGBG,
                            activebackground=App.CARD,activeforeground=App.TEXT).pack(side='left')
+        self.flat_button(perf, "Performance and Display Check", self.open_performance_check).pack(anchor="w",pady=(6,0))
         c = self.card(page, "ROBLOX MONITOR")
         self.v_auto_monitor = tk.BooleanVar(value=bool(settings.get("auto_monitor", True)))
         self.check(c, "Auto-detect Roblox monitor", self.v_auto_monitor, self.on_auto_monitor_toggle)
@@ -14952,7 +15185,7 @@ class SettingsWindow(tk.Frame):
             "ON (Windows): capture the Roblox game window's client area, normalize images by "
             "its height, and translate detected clicks back to desktop coordinates. "
             "May improve windowed mode or non-1080p detection.\n\n"
-            "Experimental: HUD/UI Scale differences may still cause missed images. "
+            "Experimental: Game interface scaling differences may still cause missed images. "
             "Turn OFF if you notice incorrect detection. Changes take effect next Start."
         )
         help_icon = HoverHelp(adaptive_row, help_text, parent_bg=App.CARD)
@@ -14977,7 +15210,7 @@ class SettingsWindow(tk.Frame):
                  bg=App.CARD, font=(App.FONT, 8, 'bold')).pack(side='left', padx=(9, 0))
         self.hint(c, 'Unavailable for now. Roblox did not respond to background input '
                      'during Windows testing. Standard Mode remains enabled. '
-                     'This switch cannot be turned on in v1.4.')
+                     'This switch cannot be turned on in this version.')
 
     def save_reward_analytics(self):
         settings["reward_analytics"]=bool(self.v_reward_analytics.get())
@@ -15471,8 +15704,14 @@ class MacroEditorWindow(SettingsSubpage):
         tools_bar = tk.Frame(self, bg=App.BG)
         tools_bar.pack(side="top", fill="x", padx=18, pady=(5,0))
         for i,(label, fn) in enumerate((("Import TinyTask (.rec)", self.import_tinytask), ("Timeline", self.recording_timeline),
-                          ("Convert resolution", self.convert_recording), ("Import pack", self.import_pack), ("Export pack", self.export_pack), ("Native features", self.native_features), ("Actions", self.native_actions))):
+                          ("Convert resolution", self.convert_recording), ("Import pack", self.import_pack), ("Export pack", self.export_pack), ("Built-in Features", self.native_features), ("Actions", self.native_actions))):
             self.sw.flat_button(tools_bar, label, fn).grid(row=i//4,column=i%4,padx=(0,4),pady=2,sticky="w")
+        studio_bar = tk.Frame(self, bg=App.BG)
+        studio_bar.pack(side="top", fill="x", padx=18, pady=(4,0))
+        for i,(label,fn) in enumerate((("Visual Builder",self.visual_builder), ("Test Without Input",self.script_test),
+                                    ("Required Pictures",self.required_files), ("Version History",self.version_history))):
+            self.sw.flat_button(studio_bar,label,fn).grid(row=i//2,column=i%2,padx=(0,4),pady=2,sticky="ew")
+        studio_bar.columnconfigure(0,weight=1);studio_bar.columnconfigure(1,weight=1)
         self.v_binds = tk.BooleanVar(value=True)
         switch_row(self, "Record keys as my keybind names (ability1–5, dash ...)", self.v_binds,
                    lambda: None, App.BG, App.SUB, sub_font=(App.FONT, 9), pady=6).pack_configure(
@@ -15812,6 +16051,55 @@ class MacroEditorWindow(SettingsSubpage):
         self.text.edit_reset()
         self.text.edit_modified(False)
 
+    def _studio_source(self):
+        return self.build_text()[1]
+
+    def _studio_apply(self, raw):
+        meta, _, errors = parse_macro(raw)
+        if errors: raise StudioError(f"Line {errors[0][0]}: {errors[0][1]}")
+        self.v_name.set(meta.get('name',self.v_name.get()))
+        self.set_type(meta.get('type',DEFAULT_MACRO_TYPE))
+        body = [line for line in raw.splitlines() if not (MACRO_HEADER_RE.match(line.strip())
+                and MACRO_HEADER_RE.match(line.strip()).group(1).lower() in ('name','type'))]
+        self.text.edit_separator();self.text.delete('1.0','end');self.text.insert('1.0','\n'.join(body)+'\n');self.text.edit_separator()
+        self.text.edit_modified(True);self.highlight();self.say('Draft updated. Choose Save to keep changes.',good=True)
+
+    def visual_builder(self):
+        from thebums_studio_ui import workflow_editor
+        try:workflow_editor(self,self._studio_source(),parse_macro,_strip_macro_comment,MACRO_HEADER_RE,self._studio_source,self._studio_apply)
+        except StudioError as exc:self.say(str(exc),error=True)
+
+    def script_test(self):
+        from thebums_studio_ui import script_debugger
+        meta,nodes,errors=parse_macro(self._studio_source())
+        if errors:self.show_errors(errors);return
+        if 'recording' in meta:
+            self.say('Use Recording Timeline to test recorded actions.',warn=True);return
+        script_debugger(self,nodes)
+
+    def required_files(self):
+        from thebums_studio_ui import picture_preview, window, note, button
+        meta,nodes,errors=parse_macro(self._studio_source())
+        if errors:self.show_errors(errors);return
+        names=macro_node_images(nodes)
+        w=window(self,'Required Pictures','620x420')
+        note(w,'Pictures used by this script. Your custom picture takes priority over the included one.')
+        files = ttk.Treeview(w, columns=('picture','status'), show='headings',height=10)
+        files.heading('picture',text='Picture');files.heading('status',text='Availability')
+        files.column('picture',width=330);files.column('status',width=100)
+        scroll=ttk.Scrollbar(w,command=files.yview);files.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');files.pack(fill='both',expand=True,padx=10,pady=6)
+        for name in names:files.insert('','end',values=(name,'Available' if image_exists(name) else 'Missing'))
+        if not names:note(w,'No picture files required by script commands.')
+        available=[n for n in names if image_exists(n)]
+        if available:button(w,'Test on a saved screenshot',lambda:(w.destroy(),picture_preview(self,available,lambda n:override_path(n) or asset_path(n)))).pack(pady=5)
+        button(w,'Close',w.destroy).pack(pady=5)
+
+    def version_history(self):
+        from thebums_studio_ui import history_window
+        name=self.orig_file or safe_macro_filename(self.v_name.get())
+        history_window(self,VersionHistory(os.path.join(data_dir(),'Macro-History'),name),self._studio_apply)
+
     def native_features(self):
         _,text=self.build_text();meta,program,errors=parse_macro(text)
         if 'recording' in meta:
@@ -15842,18 +16130,18 @@ class MacroEditorWindow(SettingsSubpage):
     def native_actions(self):
         _,text=self.build_text();meta,_,_=parse_macro(text)
         if 'recording' in meta:self.say('Lossless recording cannot contain inserted commands.',error=True);return
-        win=tk.Toplevel(self);win.title('Native Action Library');win.configure(bg=App.BG)
+        win=tk.Toplevel(self);win.title('Built-in Action Library');win.configure(bg=App.BG)
         for label,command in [('Wait for image','waitimage retry_text.png 30'),('Confirm Shift','confirmshift 20'),('Wait cooldown','waitcooldown 4 10'),('Skip cutscene','skipcutscene 20'),('Open Free Chest','openfreechest()'),('Track loot','trackloot()'),('Wait Retry','retry()')]:
             self.sw.flat_button(win,label,lambda c=command:(self.insert_lines([c]),win.destroy())).pack(fill='x',padx=10,pady=3)
 
     def recording_start_options(self,meta):
         includes=messagebox.askyesnocancel('Recording includes Retry?',
-            'Does the recording START by clicking Retry on the result screen?\n\nYes: recording owns Retry.\nNo: macro clicks Retry, then waits for cutscene or combat HUD.',parent=self,
+            'Does the recording START by clicking Retry on the result screen?\n\nYes: recording owns Retry.\nNo: macro clicks Retry, then waits for cutscene or in-game combat screen.',parent=self,
             default='yes' if meta.get('recording_start','result')=='result' else 'no')
         if includes is None:return None
         if includes:start='result'
         else:
-            cut=messagebox.askyesnocancel('Recording start marker','Does playback start during the opening cutscene?\nYes: Opening Cutscene.\nNo: Combat HUD.',parent=self,
+            cut=messagebox.askyesnocancel('Recording start marker','Does playback start during the opening cutscene?\nYes: Opening Cutscene.\nNo: In-game combat screen.',parent=self,
                 default='yes' if meta.get('recording_start')=='cutscene' else 'no')
             if cut is None:return None
             start='cutscene' if cut else 'hud'
@@ -15945,7 +16233,7 @@ class MacroEditorWindow(SettingsSubpage):
             try:self.recording_debugger(recording.edited_copy(rows,rec.events[0].timestamp),win)
             except recording.RecordingError as exc:note.configure(text=str(exc))
         if editable:
-            for label,cmd in [('Edit',edit),('Duplicate',duplicate),('Delete',remove),('Up',lambda:move(-1)),('Down',lambda:move(1)),('Dry run',validate),('Save copy',lambda:validate(True)),('Step debugger',debug)]:
+            for label,cmd in [('Edit',edit),('Duplicate',duplicate),('Delete',remove),('Up',lambda:move(-1)),('Down',lambda:move(1)),('Test Without Input',validate),('Save copy',lambda:validate(True)),('Step debugger',debug)]:
                 ttk.Button(toolbar,text=label,command=cmd).pack(side='left',padx=2)
         else:note.configure(text='Read-only preview of first 10,000 events; original is complete.')
         refresh()
@@ -15971,22 +16259,22 @@ class MacroEditorWindow(SettingsSubpage):
         def refresh(reason='Ready',select_next=True):
             snap=debug.snapshot();idx=snap['next_index']
             info.configure(text=(f"{reason} | {idx}/{snap['total']} events | virtual time {snap['elapsed_ms']/1000:.3f}s\n"
-                f"Held VK/scan: {snap['held_keys'] or 'none'} | Mouse: {snap['held_buttons'] or 'none'} | Cursor: {snap['pointer']}\n"
+                f"Held key codes: {snap['held_keys'] or 'none'} | Mouse: {snap['held_buttons'] or 'none'} | Cursor: {snap['pointer']}\n"
                 'Simulation only — no real input, screenshots, network or native actions.'))
             for i in (previous[0],idx):
                 if i is not None and 0<=i<len(rows):tree.item(str(i),tags=('breakpoint',) if i in debug.breakpoints else ('next',) if i==idx else ())
             previous[0]=idx
             if select_next and not debug.done:tree.selection_set(str(idx));tree.see(str(idx))
         def step():debug.step();refresh('Finished' if debug.done else 'Stepped')
-        def advance():refresh({'breakpoint':'Breakpoint reached — Step to execute','finished':'Finished','budget':'1,000-event budget reached — Continue again'}[debug.advance()])
+        def advance():refresh({'breakpoint':'Pause point reached — Step to continue','finished':'Finished','budget':'1,000-event budget reached — Continue again'}[debug.advance()])
         def breakpoint():
             selected=tree.selection()
             if selected:
                 i=int(selected[0]);debug.toggle_breakpoint(i)
                 tree.item(str(i),tags=('breakpoint',) if i in debug.breakpoints else ('next',) if i==debug.index else ())
-                refresh('Breakpoint toggled',False)
+                refresh('Pause point updated',False)
         def reset():debug.reset();refresh('Reset (breakpoints retained)')
-        for label,cmd in [('Step',step),('Continue',advance),('Toggle breakpoint',breakpoint),('Reset',reset)]:
+        for label,cmd in [('Step',step),('Continue',advance),('Toggle pause point',breakpoint),('Reset',reset)]:
             ttk.Button(bar,text=label,command=cmd).pack(side='left',padx=3)
         refresh()
 
@@ -16075,6 +16363,13 @@ class MacroEditorWindow(SettingsSubpage):
             if not messagebox.askyesno("thebums", f"{fname} already exists. Replace it?", parent=self):
                 return
         try:
+            history_root = os.path.join(data_dir(),'Macro-History')
+            VersionHistory(history_root,fname).capture(path)
+            if self.orig_file and self.orig_file != fname:
+                VersionHistory(history_root,self.orig_file).capture(os.path.join(custom_dir(),os.path.basename(self.orig_file)))
+        except (OSError,StudioError) as exc:
+            if not messagebox.askyesno('Version history unavailable',f'Could not save a previous-version snapshot: {exc}\nSave the macro without a new snapshot?',parent=self):return
+        try:
             tmp = path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
                 fh.write(text)
@@ -16083,7 +16378,7 @@ class MacroEditorWindow(SettingsSubpage):
                 old = os.path.join(custom_dir(), os.path.basename(self.orig_file))
                 if os.path.isfile(old):
                     os.remove(old)
-        except OSError as e:
+        except (OSError,StudioError) as e:
             self.say(f"Could not save: {e}", error=True)
             return
         self.text.edit_modified(False)
@@ -16534,6 +16829,14 @@ class ReconnectConfigWindow(SettingsSubpage):
                  "Only PS Code mode requires your own code.",
                  font=(App.FONT,8),fg=App.SUB,bg=App.CARD,
                  wraplength=385,justify='left').pack(anchor='w',pady=(6,4))
+        test_box=tk.Frame(self.rc_image_options,bg=App.CARD)
+        test_box.pack(fill='x',pady=(8,4))
+        tk.Label(test_box,text='Test Auto Reconnect',font=(App.FONT,10,'bold'),fg=App.TEXT,bg=App.CARD).pack(anchor='w')
+        tk.Label(test_box,text='Open the selected Roblox screen, then switch to Roblox within 5 seconds. Uses your selected server, mission/raid and modifiers. Stop with F7.',font=(App.FONT,8),fg=App.SUB,bg=App.CARD,wraplength=385,justify='left').pack(anchor='w',pady=(3,4))
+        self.rc_test_start=tk.BooleanVar(value=False)
+        tk.Checkbutton(test_box,text='Also start the mission or raid (no combat macro)',variable=self.rc_test_start,bg=App.CARD,fg=App.TEXT,selectcolor=App.LOGBG,activebackground=App.CARD,activeforeground=App.TEXT).pack(anchor='w')
+        self.sw.flat_button(test_box,'Test from Game Page',lambda:self.run_reconnect_test('game_page')).pack(fill='x',pady=(4,2))
+        self.sw.flat_button(test_box,'Test from Slot A',lambda:self.run_reconnect_test('slot')).pack(fill='x',pady=(2,4))
         self.build_modifier_profiles(f)
         self.rc_legacy_options = tk.Frame(f,bg=App.CARD)
         f = self.rc_legacy_options
@@ -16926,6 +17229,18 @@ class ReconnectConfigWindow(SettingsSubpage):
             self.sw.flat_button(buttons,'Test Modifiers & Start',lambda m=mode:self.run_modifier_test(m,True)).pack(side='left')
         show_profile(reconnect_modifier_mode() or 'mission')
         tk.Label(box,text='Development test: 1920x1080 Legacy, English UI, maximized window; F7 stops. Profiles off by default.',wraplength=380,justify='left',bg=App.CARD,fg=App.SUB).pack(anchor='w',padx=8,pady=5)
+
+    def run_reconnect_test(self, from_screen):
+        if running():
+            messagebox.showwarning('Reconnect test','Stop the current macro first.',parent=self);return
+        self._save_image_mode()
+        start_after=bool(self.rc_test_start.get())
+        label='AOT:R game detail page' if from_screen=='game_page' else 'Slot A selection screen'
+        if not messagebox.askyesno('Reconnect test','Prepare the '+label+'. Switch to Roblox within 5 seconds. '+('The test will click START and confirm game entry; it will not skip the cutscene or run combat.' if start_after else 'The test stops at the room START button without starting a match.'),parent=self):return
+        try:
+            start_reconnect_test(from_screen,start_after)
+            self.sw.app.root.iconify()
+        except image_rc.ReconnectError as exc:messagebox.showerror('Reconnect test',str(exc),parent=self)
 
     def run_modifier_test(self, mode, start_after):
         if running():

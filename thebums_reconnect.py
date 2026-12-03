@@ -466,6 +466,9 @@ class RobloxLeaveNavigator:
         self.scroll_home=scroll_home
 
     def _find(self, frame, state):
+        if state in ('home_game','home_shell','game_play','slot'):
+            guard=getattr(self,'interrupt_disconnect',None)
+            if guard is not None and guard(frame):return None
         if state=='leave':return find_leave_disconnect(frame)
         if state=='stalled_leave':return find_reconnect_dialog_leave(frame)
         if state=='home_game':return find_roblox_home_game(frame)
@@ -500,9 +503,18 @@ class RobloxLeaveNavigator:
         states = tuple(states)
         end = time.monotonic() + timeout
         history = {state: (0, None) for state in states}
+        modal_since=None
         while time.monotonic() < end:
             self.check()
             frame = self.capture()
+            guard=getattr(self,'interrupt_disconnect',None)
+            if guard is not None and guard(frame):
+                now=time.monotonic()
+                if modal_since is None:modal_since=now
+                if now-modal_since>=2.:raise NewDisconnect('Disconnect appeared during entry navigation')
+                history={state:(0,None) for state in states}
+                time.sleep(.3);continue
+            modal_since=None
             # A visible AOT:R card always wins over the scroll-only shell,
             # even while the card is accumulating its second confirmation.
             card_seen = False
@@ -595,17 +607,17 @@ class RobloxLeaveNavigator:
         input. Slot A is the hand-off to the existing Image Reconnect steps.
         """
         frame = first_frame if first_frame is not None else self.capture()
-        if self.matcher.slot_a_select(frame):
+        if self._find(frame,'slot'):
             return True
         if find_leave_disconnect(frame):
             next_state, _ = self._click_verified(
                 'leave', 'Leave disconnected game',
                 ('slot', 'game_play', 'home_game', 'home_shell'), timeout=65)
-        elif find_roblox_game_play(frame):
+        elif self._find(frame,'game_play'):
             next_state = 'game_play'
-        elif find_roblox_home_game(frame):
+        elif self._find(frame,'home_game'):
             next_state = 'home_game'
-        elif self.scroll_home is not None and find_roblox_home_shell(frame):
+        elif self._find(frame,'home_shell'):
             next_state = 'home_shell'
         elif reconnect_stalled and find_reconnect_dialog_leave(frame):
             next_state, _ = self._click_verified(
@@ -644,13 +656,12 @@ class RobloxLeaveNavigator:
         while time.monotonic()<end:
             self.check()
             frame=self.capture()
-            if self.matcher.slot_a_select(frame):
+            if self._find(frame,'slot'):
                 return True
             if find_leave_disconnect(frame):
                 return self.run(first_frame=frame)
             # A new verified Home/detail screen is progress, even without Slot A.
-            if (find_roblox_home_game(frame) or find_roblox_game_play(frame)
-                    or (self.scroll_home is not None and find_roblox_home_shell(frame))):
+            if (self._find(frame,'home_game') or self._find(frame,'game_play') or self._find(frame,'home_shell')):
                 return self.run(first_frame=frame)
             hit=find_reconnect_dialog_leave(frame)
             now=time.monotonic()
@@ -664,6 +675,10 @@ class RobloxLeaveNavigator:
                 last,last_at=hit,now
             else:
                 since=last_at=last=None
+                # Opt-in fallback; no change to legacy routes without a callback.
+                fallback=getattr(self, "unknown_disconnect", None)
+                if fallback is not None and fallback(frame):
+                    return True
             time.sleep(.45)
         raise ReconnectError('Slot A/Home not verified after Reconnect; no blind Leave')
 
@@ -699,6 +714,16 @@ class ImageMatcher:
         self.advisor = advisor
         self.native_scale = lambda: 1.0
         self.templates = {name: read_shared_template(image_dir, name) for name in (*REGIONS, 'reconnect')}
+        # Optional real hover appearance; old installations remain compatible.
+        try:
+            self.templates['codes_hover'] = read_shared_template(image_dir, 'codes_hover')
+        except FileNotFoundError:
+            pass
+        for name in ('female_detail_title', 'female_create_button'):
+            try:
+                self.templates[name] = read_shared_template(image_dir, name)
+            except FileNotFoundError:
+                pass  # additive UI-only fallback; older asset packs still work
         for name in RAID_ASSETS:
             try:
                 self.templates[name] = read_shared_template(image_dir, name)
@@ -750,6 +775,38 @@ class ImageMatcher:
             return bool(np.max(gold.mean(axis=1))>=.85)
         return edge(-16) and edge(102)
 
+    def _female_detail_create(self, frame):
+        """Verify the selected Female detail panel AND its own CREATE button.
+
+        Card glow/outline can change during animation. Match the large gold
+        heading in the left panel and the actual button below, never the
+        small list label on the right. No new click owner or threshold change.
+        """
+        if not all(k in self.templates for k in ('female_detail_title', 'female_create_button')):
+            return None
+        # The heading is a large gold glyph mask; ignore animated artwork.
+        def gold(image):
+            b,g,r=cv2.split(image[:,:,:3].astype(np.int16))
+            return ((r>145)&(g>110)&(r-b>30)&(g-b>20)).astype(np.uint8)*255
+        h,w=frame.shape[:2]
+        xa,ya,xb,yb=int(.29*w),int(.25*h),int(.56*w),int(.37*h)
+        area=gold(frame[ya:yb,xa:xb]); tpl=gold(self.templates['female_detail_title'])
+        best=None
+        for scale in (1.,.975,1.025,.95,1.05,.90,1.10,.85,1.15,.80,1.20,.71,.67):
+            t=cv2.resize(tpl,None,fx=scale,fy=scale,interpolation=cv2.INTER_NEAREST)
+            th,tw=t.shape
+            if area.shape[0]<th or area.shape[1]<tw:continue
+            _,score,_,(x,y)=cv2.minMaxLoc(cv2.matchTemplate(area,t,cv2.TM_CCOEFF_NORMED))
+            if score>=.86 and (best is None or score>best.confidence):
+                best=Match('female_detail_title',xa+x+tw//2,ya+y+th//2,float(score),tw,th,'opencv_female_detail')
+            if score>=.97:break
+        if best is None:return None
+        button=self._raid_find(frame,'female_create_button',region=(.40,.71,.56,.84),threshold=.88)
+        if button is None:return None
+        # Both anchors must have the relative geometry of the left panel.
+        if not (.35*h<button.y-best.y<.55*h and .015*w<button.x-best.x<.085*w):return None
+        return dataclasses.replace(button,name='raid_create_female',confidence=min(best.confidence,button.confidence),source='opencv_female_detail')
+
     def find(self, frame: np.ndarray, name: str,
              region: Optional[tuple[float,float,float,float]]=None,
              threshold: Optional[float]=None) -> Optional[Match]:
@@ -758,11 +815,16 @@ class ImageMatcher:
         if name in RAID_REGIONS:
             return self._raid_find(frame,name,region,threshold if threshold is not None else .86)
         if name=='female_selected':
+            detail=self._female_detail_create(frame)
+            if detail:return dataclasses.replace(detail,name=name)
             label=self._raid_find(frame,'female_raid')
             if label and not self._raid_find(frame,'attack_selected') and self._female_border(frame,label):
                 return dataclasses.replace(label,name=name)
             return None
         if name in ('raid_create_attack','raid_create_female'):
+            if name=='raid_create_female':
+                detail=self._female_detail_create(frame)
+                if detail:return detail
             gate='attack_selected' if name.endswith('attack') else 'female_selected'
             if self.find(frame,gate) is None:return None
             return self._raid_find(frame,'create')
@@ -795,13 +857,129 @@ class ImageMatcher:
             x,y,score,tw,th=hit
             return Match(name,xa+x,ya+y,score,tw,th,'opencv_compact')
         if self.advisor is None:
-            return None
+            return self._navigation_fallback(frame, name, region, threshold)
         # AI only assesses the original ROI-constrained candidate. The
         # reconnect state machine still requires stable repeat observations.
         candidate=(result.x,result.y,score,tw,th)
         decision=self.advisor.verify(frame,'rc_'+name,candidate,limit,
                                       roi=(xa,ya,xb,yb))
-        return dataclasses.replace(result,source='hybrid_ai') if decision.accepted else None
+        if decision.accepted:return dataclasses.replace(result,source='hybrid_ai')
+        return self._navigation_fallback(frame, name, region, threshold)
+
+    def _navigation_fallback(self, frame, name, region, threshold):
+        if region is not None or threshold is not None:
+            return None
+        if name == 'ps_input':
+            return self._private_input_fallback(frame)
+        if name == 'codes':
+            return self._codes_hover_fallback(frame) or self._codes_real_hover_fallback(frame)
+        return None
+
+    def _codes_hover_fallback(self, frame):
+        """Match CODES glyph edges independently of foreground/background color.
+
+        Only the existing CODES region is searched. Require strong agreement
+        and reject separated duplicates; do not lower legacy thresholds.
+        """
+        h,w=frame.shape[:2]
+        x0,y0,x1,y1=REGIONS['codes']
+        xa,ya,xb,yb=int(x0*w),int(y0*h),int(x1*w),int(y1*h)
+        def edges(img):
+            gray=cv2.cvtColor(img[:,:,:3],cv2.COLOR_BGR2GRAY).astype(np.float32)
+            dx=cv2.Sobel(gray,cv2.CV_32F,1,0,ksize=3)
+            dy=cv2.Sobel(gray,cv2.CV_32F,0,1,ksize=3)
+            return cv2.magnitude(dx,dy)/1020.
+        roi=edges(frame[ya:yb,xa:xb]);tpl=self.templates['codes']
+        hits=[]
+        for scale in (1.,.9,1.1,.8,1.2):
+            t=edges(cv2.resize(tpl,None,fx=scale,fy=scale,interpolation=cv2.INTER_LINEAR))[2:-2,2:-2].copy()
+            th,tw=t.shape
+            if roi.shape[0]<th or roi.shape[1]<tw:continue
+            scores=cv2.matchTemplate(roi,t,cv2.TM_CCORR_NORMED)
+            energy=cv2.matchTemplate(roi*roi,np.ones(t.shape,np.float32),cv2.TM_CCORR)
+            scores[energy < .04*float(np.sum(t*t))]=-1
+            _,score,_,(x,y)=cv2.minMaxLoc(scores)
+            if score<.93:continue
+            hit=Match('codes',xa+x+tw//2,ya+y+th//2,float(score),tw,th,'opencv_codes_edges')
+            scores[max(0,y-th//2):y+th//2+1,max(0,x-tw//2):x+tw//2+1]=-1
+            if cv2.minMaxLoc(scores)[1]>=.93:return None
+            hits.append(hit)
+        if not hits:return None
+        best=max(hits,key=lambda a:a.confidence)
+        if any(abs(a.x-best.x)>12 or abs(a.y-best.y)>8 for a in hits):return None
+        return best
+
+    def _codes_real_hover_fallback(self, frame):
+        """Additional real hovered CODES appearance, scoped to the central menu.
+
+        Preserve the old color and edge paths. Model the native sampling loss
+        in the normalized capture space, without lowering the old thresholds.
+        Reject competing locations. No input is sent by this detector.
+        """
+        tpl = self.templates.get('codes_hover')
+        if tpl is None or frame is None or frame.ndim != 3:
+            return None
+        h,w = frame.shape[:2]
+        if min(h,w) < 400 or abs(w/h - 1920/1080) > .12:
+            return None
+        normalized = frame if (w,h)==(1920,1080) else cv2.resize(frame,(1920,1080),interpolation=cv2.INTER_LINEAR)
+        x0,y0,x1,y1=REGIONS['codes']
+        xa,ya,xb,yb=int(x0*1920),int(y0*1080),int(x1*1920),int(y1*1080)
+        roi=normalized[ya:yb,xa:xb,:3]
+        native=min(1.,float(self.native_scale()),w/1920)
+        if native <= 0:
+            return None
+        hits=[]
+        for scale in (1., .95, 1.05, .90, 1.10):
+            q=cv2.resize(tpl,None,fx=scale,fy=scale,interpolation=cv2.INTER_LINEAR)
+            th,tw=q.shape[:2]
+            if native < .90:
+                q=cv2.resize(cv2.resize(q,(max(2,round(tw*native)),max(2,round(th*native))),interpolation=cv2.INTER_AREA),(tw,th),interpolation=cv2.INTER_LINEAR)
+            if roi.shape[0]<th or roi.shape[1]<tw:continue
+            scores=cv2.matchTemplate(roi,q,cv2.TM_CCOEFF_NORMED)
+            _,score,_,(x,y)=cv2.minMaxLoc(scores)
+            if score<.92:continue
+            scores[max(0,y-th//2):y+th//2+1,max(0,x-tw//2):x+tw//2+1]=-1
+            if cv2.minMaxLoc(scores)[1]>=.92:return None
+            hits.append((float(score),xa+x+tw//2,ya+y+th//2,tw,th))
+        if not hits:return None
+        score,x,y,tw,th=max(hits)
+        if any(abs(px-x)>12 or abs(py-y)>8 for _,px,py,_,_ in hits):return None
+        return Match('codes',round(x*w/1920),round(y*h/1080),score,round(tw*w/1920),round(th*h/1080),'opencv_codes_real_hover')
+
+    def _private_input_fallback(self, frame):
+        """Find the existing blank-code label near a verified GENERATE button.
+
+        Additive path only: no guessed field coordinates, no filled-field
+        inference, and no relaxed threshold for the legacy detector.
+        """
+        anchor = self.find(frame, 'generate')
+        if (anchor is None or not anchor.source.startswith('opencv') or
+                anchor.confidence < .90):
+            return None
+        h,w = frame.shape[:2]
+        x0=max(0,anchor.x-round(.10*w)); x1=min(w,anchor.x+round(.10*w))
+        y0=max(0,anchor.y-round(.18*h)); y1=max(0,anchor.y-round(.015*h))
+        roi=frame[y0:y1,x0:x1,:3]
+        tpl=self.templates['ps_input']
+        hits=[]
+        for scale in (1.,.95,1.05,.85,1.15,.75,1.25,.65,1.4,1.5):
+            t=cv2.resize(tpl,None,fx=scale,fy=scale,interpolation=cv2.INTER_AREA if scale<1 else cv2.INTER_CUBIC)
+            th,tw=t.shape[:2]
+            if roi.shape[0]<th or roi.shape[1]<tw:continue
+            scores=cv2.matchTemplate(roi,t,cv2.TM_CCOEFF_NORMED)
+            _,score,_,(x,y)=cv2.minMaxLoc(scores)
+            if score<.92:continue
+            hit=Match('ps_input',x0+x+tw//2,y0+y+th//2,float(score),tw,th,'opencv_ps_anchor')
+            if abs(hit.x-anchor.x)>.075*w:continue
+            # A second spatially distinct high-confidence label is ambiguous.
+            scores[max(0,y-th):y+th+1,max(0,x-tw//2):x+tw//2+1]=-1
+            if cv2.minMaxLoc(scores)[1]>=.92:return None
+            hits.append(hit)
+        if not hits:return None
+        best=max(hits,key=lambda hit:hit.confidence)
+        if any(abs(hit.x-best.x)>max(12,best.width//3) or abs(hit.y-best.y)>12 for hit in hits):return None
+        return best
 
     def slot_a_select(self,frame):
         """Return SELECT only if geometrically inside and below the SLOT A card."""
@@ -814,6 +992,73 @@ class ImageMatcher:
                 min(1,(anchor.x+120)/w), min(1,(anchor.y+380)/h))
         selected=self.find(frame,'select',region=region)
         return selected if selected and abs(selected.x-anchor.x)<120 else None
+
+
+def click_codes_verified(match, *, matcher, capture, disconnect, to_screen,
+                         input_api, guard, pointer_safe, sleep):
+    """Dedicated CODES click: allow hover animation, verify fresh target, never blind click."""
+    guard()
+    px,py=to_screen(match.x,match.y)
+    if input_api.moveTo(px,py) is False:
+        raise ReconnectError('CODES: pointer move rejected')
+    sleep(.05);guard()
+    if input_api.moveRel(1,0) is False:
+        raise ReconnectError('CODES: pointer nudge rejected')
+    sleep(.25);guard()
+    if not pointer_safe(px,py):
+        raise ReconnectError('CODES: cursor or Roblox focus changed')
+    fresh=capture()
+    if disconnect(fresh):raise NewDisconnect('Disconnected before opening private server panel')
+    if matcher.find(fresh,'generate') is not None:
+        return False  # Panel already opened; avoid a second/toggle click.
+    current=matcher.find(fresh,'codes')
+    if (current is None or abs(current.x-match.x)>8 or abs(current.y-match.y)>8
+            or max(abs(a-b) for a,b in zip(to_screen(current.x,current.y),(px,py)))>3):
+        raise ReconnectError('CODES: button changed after pointer move')
+    guard()
+    if to_screen(match.x,match.y)!=(px,py) or not pointer_safe(px,py):
+        raise ReconnectError('CODES: window or cursor changed before click')
+    if input_api.click() is False:
+        raise ReconnectError('CODES: click rejected')
+    return True
+
+
+def click_navigation_fast(match, *, to_screen, input_api, guard, pointer_safe):
+    """Compatibility name; use the same settled click as the native macro.
+
+    No visual matching after moving. Validate the live pointer and geometry
+    before the nudge and dispatch. A return is not a screen transition.
+    """
+    from thebums_input import positioned_click, InputRejected
+    px, py = to_screen(match.x, match.y)
+    try:
+        return positioned_click(input_api, px, py, sleep=time.sleep, guard=guard,
+            pointer_safe=pointer_safe,
+            geometry_safe=lambda: to_screen(match.x, match.y)==(px,py))
+    except InputRejected as exc:
+        raise ReconnectError('Navigation: '+str(exc)) from exc
+
+
+def click_codes_fast(match, *, matcher, capture, disconnect, to_screen,
+                     input_api, guard, pointer_safe):
+    """CODES toggle: verify panel/target BEFORE moving, then fast dispatch.
+
+    Keep click_codes_verified as the legacy settling implementation. A late
+    Generate marker prevents a duplicate CODES click, including on retries.
+    """
+    guard()
+    point=to_screen(match.x,match.y)
+    fresh=capture()
+    if disconnect(fresh):
+        raise NewDisconnect('Disconnected before opening private server panel')
+    if matcher.find(fresh,'generate') is not None:
+        return False
+    current=matcher.find(fresh,'codes')
+    if (current is None or abs(current.x-match.x)>8 or abs(current.y-match.y)>8
+            or max(abs(a-b) for a,b in zip(to_screen(current.x,current.y),point))>3):
+        raise ReconnectError('CODES: button changed before pointer move')
+    return click_navigation_fast(current,to_screen=to_screen,input_api=input_api,
+                                 guard=guard,pointer_safe=pointer_safe)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -836,7 +1081,7 @@ class ImageReconnectFlow:
     mission_ready: checks the existing skill/HUD marker to confirm gameplay
     """
     def __init__(self, matcher, capture, click, check, disconnect, progress,
-                 enter_code, mission_ready, server_mode='public', ps_code='', destination='mission', before_start=None):
+                 enter_code, mission_ready, server_mode='public', ps_code='', destination='mission', before_start=None, adaptive=False, adaptive_entry=None):
         self.matcher=matcher;self.capture=capture;self.click=click
         self.check=check;self.disconnect=disconnect;self.progress=progress
         self.enter_code=enter_code;self.mission_ready=mission_ready
@@ -845,6 +1090,7 @@ class ImageReconnectFlow:
             raise ValueError('Unsupported reconnect destination')
         self.destination=destination
         self.before_start=before_start
+        self.adaptive_enabled=adaptive;self.adaptive_entry=adaptive_entry;self.adaptive=None
         if self.mode not in ('public','ps_code','gamepass'):
             raise ValueError('Unsupported server mode')
         if self.mode=='ps_code' and (not ps_code or any(ord(c)<32 for c in ps_code) or len(ps_code)>128):
@@ -870,7 +1116,11 @@ class ImageReconnectFlow:
             else:count=1 if match else 0
             last=match
             if match and count>=stable:
+                if self.adaptive is not None:self.adaptive.seen_expected()
                 return match
+            if self.adaptive is not None:
+                if match:self.adaptive.seen_expected()
+                else:self.adaptive.miss(frame,name)
             self._sleep(.3)
         return None
 
@@ -894,6 +1144,41 @@ class ImageReconnectFlow:
             if i==0:self._sleep(.3)
         return True
 
+    def _verify_navigation_transition(self, target, next_marker, timeout):
+        """Shorten failed-click waits only when the old safe menu is stable.
+
+        Never shorten GENERATE, START, CREATE or code entry; a loading screen
+        or ambiguous screen retains the original timeout.
+        """
+        if target not in ('slot_select','play_small','lobby','play_large','missions','raids','outskirts','female_raid','codes'):
+            return bool(self._wait_for(next_marker, timeout=timeout))
+        if self._wait_for(next_marker, timeout=min(4.,timeout)):
+            return True
+        if timeout<=4.:return False
+        old=None
+        for i in range(2):
+            self.check(); frame=self.capture()
+            if self.disconnect(frame):raise NewDisconnect('Disconnected during click verification')
+            current=(self.matcher.slot_a_select(frame) if target=='slot_select' else self.matcher.find(frame,target))
+            if not current or self.matcher.find(frame,next_marker):break
+            if old is not None and abs(old.x-current.x)<16 and abs(old.y-current.y)<16:
+                return False
+            old=current
+            if i==0:self._sleep(.3)
+        return bool(self._wait_for(next_marker,timeout=max(0.,timeout-4.)))
+
+    def _female_create_already_visible(self):
+        previous=None
+        for i in range(2):
+            self.check(); frame=self.capture()
+            if self.disconnect(frame):raise NewDisconnect('Disconnected during Female Raid verification')
+            hit=self.matcher.find(frame,'raid_create_female')
+            if not hit or (previous and (abs(hit.x-previous.x)>=16 or abs(hit.y-previous.y)>=16)):
+                return False
+            previous=hit
+            if i==0:self._sleep(.3)
+        return True
+
     def _step(self,index,total,name,target,next_marker,timeout=50):
         """Retry one action only when the same target remains visible.
         A button being clicked is not success. Next-screen marker is success.
@@ -901,10 +1186,16 @@ class ImageReconnectFlow:
         attempted=False
         for attempt in range(1,4):
             self.progress(index,total,name,'Detecting',attempt)
+            if target=='female_raid' and self._female_create_already_visible():
+                self.progress(index,total,'Female Titan selected — CREATE visible','Confirmed',attempt)
+                return True
+            if attempted and target=='codes' and next_marker=='generate' and self._wait_for('generate',timeout=2,stable=2):
+                self.progress(index,total,name,'Confirmed',attempt)
+                return True
             if attempted and name!='Enter PS Code' and self._late_transition(target,next_marker):
                 self.progress(index,total,name,'Confirmed',attempt)
                 return True
-            hit=self._wait_for(target,timeout=timeout)
+            hit=self._wait_for(target,timeout=min(timeout,12) if name=='Enter PS Code' and attempted else timeout)
             if hit is None:
                 if attempted and name!='Enter PS Code' and self._late_transition(target,next_marker):
                     self.progress(index,total,name,'Confirmed',attempt)
@@ -918,6 +1209,9 @@ class ImageReconnectFlow:
                    else self.matcher.find(fresh,target))
             if not still or abs(still.x-hit.x)>16 or abs(still.y-hit.y)>16:
                 continue
+            if name=='Enter PS Code' and not self.matcher.find(fresh,'generate'):
+                self.progress(index,total,'Private server panel not confirmed','Retrying',attempt)
+                continue
             self.progress(index,total,name,'Clicking',attempt)
             self.check()
             attempted=True
@@ -927,7 +1221,9 @@ class ImageReconnectFlow:
                 self.progress(index,total,name,'Retrying',attempt)
                 self._sleep(.5)
                 continue
+            if self.adaptive is not None:self.adaptive.action(index-1)
             if name=='Enter PS Code':
+                self.progress(index,total,'Enter private server code','Typing',attempt)
                 self.check();self.enter_code(self.ps_code)
             self.progress(index,total,name,'Verifying',attempt)
             if name=='Enter PS Code':
@@ -949,7 +1245,7 @@ class ImageReconnectFlow:
                     self._sleep(.3)
                 next_confirmed=verified>=2
             else:
-                next_confirmed=bool(self._wait_for(next_marker, timeout=timeout))
+                next_confirmed=self._verify_navigation_transition(target,next_marker,timeout)
             if next_confirmed:
                 self.progress(index,total,name,'Confirmed',attempt)
                 return True
@@ -971,7 +1267,7 @@ class ImageReconnectFlow:
         # expose it; verify the VIP-only GENERATE control appears afterwards.
         self._step(index,total,'Open VIP Servers','codes','generate',timeout=15)
 
-    def run(self):
+    def _route(self):
         route=[('Select Slot A','slot_select','play_small')]
         if self.mode=='public':
             route += [('Open Public Servers','play_small','lobby'),
@@ -1002,12 +1298,63 @@ class ImageReconnectFlow:
                       # CREATE can already be visible with SHIGANSHINA selected.
                       ('Select Outskirts','outskirts','outskirts_selected'),
                       ('Create Mission','create','start')]
+        return route
+
+    def run(self):
+        route=self._route()
+        if not self.adaptive_enabled:
+            return self._run_legacy_route(route)
+        from thebums_adaptive_reconnect import Controller, StateScanner, Redirect
+        self.adaptive=Controller(StateScanner(self.matcher,route,self.mode,self.destination,self.adaptive_entry))
+        total=len(route)+1
+        i=0
+        try:
+            while True:
+                self.check();self.adaptive.check();self.adaptive.begin(i)
+                try:
+                    if i==len(route):
+                        return self._run_start(total)
+                    label,target,gate=route[i]
+                    if label=='Ensure VIP Servers':
+                        self._ensure_vip_servers(i+1,total)
+                    else:
+                        self._step(i+1,total,label,target,gate,timeout=75 if (target=='generate' or gate=='play_large') else 40)
+                    self.adaptive.complete(i);i+=1
+                except Redirect as change:
+                    if change.index<0:
+                        raise NewDisconnect('Verified Roblox entry screen during navigation') from change
+                    self.progress(change.index+1,total,'Adaptive resume: '+change.label,'Confirmed',1)
+                    self.adaptive.redirect(change.index);i=change.index
+                except NewDisconnect:
+                    raise
+                except ReconnectError:
+                    # Do not throw away a partially verified route just because
+                    # one step exhausted its own retries. Re-observe the actual
+                    # screen while retaining the slot/server/code/create receipts.
+                    self.check();first=self.capture()
+                    if self.disconnect(first):raise NewDisconnect('Disconnect during screen recovery')
+                    self._sleep(.45);second=self.capture()
+                    if self.disconnect(second):raise NewDisconnect('Disconnect during screen recovery')
+                    change=self.adaptive.recover(first,second)
+                    if change is None:raise
+                    if change.index<0:raise NewDisconnect('Verified Roblox entry screen during screen recovery')
+                    self.progress(change.index+1,total,'Screen recovery: '+change.label,'Confirmed',1)
+                    self.adaptive.redirect(change.index);i=change.index
+        finally:
+            self.adaptive=None
+
+    def _run_legacy_route(self,route):
         total=len(route)+1
         for n,(label,target,gate) in enumerate(route,1):
             if label=='Ensure VIP Servers':
                 self._ensure_vip_servers(n,total)
             else:
                 self._step(n,total,label,target,gate,timeout=75 if (target=='generate' or gate=='play_large') else 40)
+        return self._run_start(total)
+
+    def _run_start(self,total):
+        raid=self.destination!='mission'
+        start_marker='raid_start' if raid else 'start'
         # START must be the modal's START, not the button behind the modal.
         kind='Raid' if raid else 'Mission'
         self.progress(total,total,'Start '+kind,'Detecting',1)
@@ -1018,8 +1365,8 @@ class ImageReconnectFlow:
                 raise ReconnectError('Modifier restoration not confirmed; START blocked')
             button=self._wait_for(start_marker,timeout=35)
             if not button:raise ReconnectError('START missing after modifiers')
-        if raid or self.before_start is not None:
-            if self.before_start is not None:self.check()
+        if raid or self.before_start is not None or self.adaptive is not None:
+            if self.before_start is not None or self.adaptive is not None:self.check()
             fresh=self.capture()
             if self.disconnect(fresh):raise NewDisconnect('Reconnect returned before START')
             still=self.matcher.find(fresh,start_marker)
@@ -1027,6 +1374,9 @@ class ImageReconnectFlow:
                 raise ReconnectError('Raid START moved before clicking')
             button=still
         if self.before_start is None:self.check()
+        if getattr(self,'stop_before_start',False):
+            self.progress(total,total,kind+' room ready - test complete','Confirmed',1)
+            return True
         for attempt in range(1,4):
             self.check()
             if attempt>1:
@@ -1042,6 +1392,7 @@ class ImageReconnectFlow:
             except ReconnectError:
                 self.progress(total,total,'Start '+kind,'Retrying',attempt)
                 self._sleep(.5);continue
+            if self.adaptive is not None:self.adaptive.start_issued=True
             self.progress(total,total,'Waiting for '+kind+' HUD','Verifying',attempt)
             expiry=time.monotonic()+100
             visible_since=None

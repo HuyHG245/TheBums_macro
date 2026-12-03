@@ -1,3 +1,37 @@
+THE BUMS MACRO v1.5.4 — CUMULATIVE RECONNECT STABILITY TEST CANDIDATE
+
+- This cumulative candidate supersedes v1.5.14 and is not the earlier v1.5.4 Studio-only checkpoint. Install manually into a fresh source directory; back up existing user data and turn automatic updates off for testing.
+- Test from Game Page and Slot A: Female Raid must proceed from the large FEMALE TITAN detail heading and CREATE button without repeatedly clicking the Female card. Verify START and modifier guards separately.
+- Test Roblox Home, VN popup, and Connection Failed / Cancel recovery on Windows when encountered. Preserve the Activity log if stuck.
+
+THE BUMS MACRO v1.5.14 — SHARED INPUT & CHEST RECOVERY TEST CANDIDATE
+
+- Stop older instances, back up user data and retain the previous source. Run Game Page and Slot A reconnect tests in Standard Mode; confirm each click actually transitions to the expected screen. The ordinary positioned click sequence uses 80 ms + 50 ms settling with a one-pixel nudge.
+- Check CODES, VIP field, GENERATE, LOBBY and raid selection. A dispatched click is not proof of game acceptance; inspect confirmed transitions and rejected input in Activity Log. F7 stops the test.
+- In Female Raid test free chest alone first. If you intentionally enable Emperor's Trove, verify the right OPEN appears and that no more than one paid click is dispatched. A late OPEN should be observed for the bounded 30-second window. Never spend keys merely to test uncertain input.
+- Verify the normal Retry, modifiers and FINISH paths. Share redacted logs/video if any issue remains. Offline tests are not proof of live Windows stability.
+
+THE BUMS MACRO v1.5.13 — CONNECTION RECOVERY & CODES HOVER TEST CANDIDATE
+
+- Retain the previous installation and back up user data. Run the Game Page and Slot A reconnect tests under Settings > Recovery > Reconnect > Image Recognition. Check CODES with and without hover; the left VIP SERVERS panel must open, and only its private server field and GENERATE may be used. The right REDEEM panel must not receive input.
+- On naturally occurring Connection Failed with Cancel/Retry (including Error 2), verify immediate Cancel and subsequent Home or Game Page navigation. Other disconnects retain their existing policies.
+- Verify actual click delivery and screen changes on Windows. Share redacted Activity Log and screenshots if a step fails. Do not expose private server codes.
+- Offline results do not establish overnight stability.
+
+THE BUMS MACRO v1.5.12 — RECONNECT SCREEN VERIFICATION TEST CANDIDATE
+
+- Stop the macro, back up your user settings and keep the older source for rollback. Use Windows Standard Mode and your existing server and mission/raid settings.
+- Settings > Recovery > Reconnect > Image Recognition: prepare the AOT:R Game Page or Slot A, choose the corresponding Test button, and focus Roblox within five seconds. F7 stops. Default test stops before START; enable the optional start checkbox only to verify game entry without combat.
+- Check that Reconnect first reports the screen it actually sees, never SELECT while still disconnected. Verify CODES, code entry and Generate on your usual private server. Verified stalled Leave now uses fast dispatch without an extra hover wait.
+- For natural disconnects, note whether the modal remains, changes to Cancel/Retry, or proceeds to Slot A. Share Activity Log and screenshots with private server codes concealed. Live Windows validation is pending; a passing offline suite is not an overnight reliability guarantee.
+
+THE BUMS MACRO v1.5.11 — FAST RECONNECT CLICK TEST CANDIDATE
+
+- Test a natural reconnect in Standard Mode with your usual private server configuration. Observe CODES, code entry, Generate and Lobby. The pointer should move and click without an explicit hover delay or post-move image search. The existing screen confirmation and bounded retries remain active.
+- If it stops, share the Activity Log around CODES (click dispatched / input rejected / screen verification), plus a short video if possible. Hide private server codes and credentials. Do not deliberately force disconnections for testing.
+- Other ordinary image-navigation buttons use the same fast dispatch. Special universal disconnect, stalled Leave and non-foreground/coordinate paths retain existing safety behavior.
+- Windows/Roblox click delivery remains unverified; keep the previous source as fallback.
+
 THE BUMS MACRO v1.5.2 — SOURCE CANDIDATE VALIDATION
 
 Fresh install: Recovery > Reconnect > Configure > Image Recognition (Beta). Shared templates are bundled. Public or Gamepass needs no image or coordinate calibration; PS Code requires your own code. Turn Reconnect ON when ready. Coordinate Recognition (Legacy) is still available. Female Raid: verify after-Shift priority 4 > 3 > 5 and unchanged Heatwave lock. Auto Modifier remains a known issue.
@@ -79,3 +113,5 @@ Final preflight fixes:
 - Video replay showed the previous bright Skill 3/4 anchor requirement loses HUD when linked skills cool down. The new detector uses Shift and stable key labels, verifies cached geometry on fresh frames, and masks central countdown text for cooldown matching. No added polling sleep; retry only on a verified Ready state after 0.45s.
 - Female Raid buff scan timing and per-skill cooldown confirmation latency are logged. If still slow, send these log lines; video only if necessary. Detector-only benchmark on development video was 127.88ms -> 10.91ms mean; this is not end-to-end Windows latency.
 - Auto Reconnect, reward OCR and after-Shift combat are unchanged from the preceding FastBuffStart candidate. Auto Modifier remains a known issue. Windows validation, independent benchmark, historical regression, EXE and updater validation remain outstanding.
+
+V1.5.9 private server code check: observe Locate VIP Servers, Enter PS Code / Detecting, Typing and Verifying, then Generate Private Server. Check that the exact intended code was typed (locally only), lobby loads, and the correct mode is restored. If stalled, record the status and a redacted screen with the code hidden. Never send your private server code. Test Stop/Pause during typing.

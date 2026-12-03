@@ -1,0 +1,96 @@
+{
+  "scope": "Synthetic Cancel/Retry dialog; six private gameplay frames; median 5 fresh dialog detections and 18 title scans per resolution; before is previous v1.5.3 OCR candidate, not v1.5.2 overall macro.",
+  "results": {
+    "(1920, 1080)": {
+      "before": {
+        "game_median_ms": 19.43,
+        "game_samples": 18,
+        "game_false": 0,
+        "dialog_median_ms": 150.0,
+        "dialog_labels": [
+          "cancel",
+          "retry"
+        ],
+        "sources": [
+          "universal_ocr",
+          "universal_ocr"
+        ]
+      },
+      "after": {
+        "game_median_ms": 16.99,
+        "game_samples": 18,
+        "game_false": 0,
+        "dialog_median_ms": 6.85,
+        "dialog_labels": [
+          "cancel",
+          "retry"
+        ],
+        "sources": [
+          "universal_geometry",
+          "universal_geometry"
+        ]
+      }
+    },
+    "(1366, 768)": {
+      "before": {
+        "game_median_ms": 9.71,
+        "game_samples": 18,
+        "game_false": 0,
+        "dialog_median_ms": 156.38,
+        "dialog_labels": [
+          "cancel",
+          "retry"
+        ],
+        "sources": [
+          "universal_ocr",
+          "universal_ocr"
+        ]
+      },
+      "after": {
+        "game_median_ms": 9.06,
+        "game_samples": 18,
+        "game_false": 0,
+        "dialog_median_ms": 9.26,
+        "dialog_labels": [
+          "cancel",
+          "retry"
+        ],
+        "sources": [
+          "universal_geometry",
+          "universal_geometry"
+        ]
+      }
+    },
+    "(1280, 720)": {
+      "before": {
+        "game_median_ms": 7.31,
+        "game_samples": 18,
+        "game_false": 0,
+        "dialog_median_ms": 228.15,
+        "dialog_labels": [
+          "cancel",
+          "retry"
+        ],
+        "sources": [
+          "universal_ocr",
+          "universal_ocr"
+        ]
+      },
+      "after": {
+        "game_median_ms": 7.69,
+        "game_samples": 18,
+        "game_false": 0,
+        "dialog_median_ms": 90.08,
+        "dialog_labels": [
+          "cancel",
+          "retry"
+        ],
+        "sources": [
+          "universal_geometry",
+          "universal_ocr"
+        ]
+      }
+    }
+  },
+  "regression": "386 passed, 8 skipped in 23.94s"
+}
