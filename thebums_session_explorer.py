@@ -6,7 +6,7 @@ from grid114.session_rates import reward_sessions, REWARD_JOURNAL_FAMILIES
 from grid114.reward_summary import LABELS
 import csv
 
-COUNT_KINDS={'mission_completed':'completed','mission_failed':'failed','reconnect_completed':'reconnects','error':'errors'}
+COUNT_KINDS={'mission_completed':'completed','mission_failed':'failed','mission_unknown':'unknown','reconnect_completed':'reconnects','error':'errors'}
 
 
 def parse_time(value):
@@ -24,7 +24,7 @@ def session_rows(events):
         sid=e['session'];kind=e.get('kind')
         if not isinstance(kind,str):continue
         if kind not in COUNT_KINDS and kind not in ('session_started','session_finished','reward_estimate'):continue
-        s=sessions.setdefault(sid,{'families':set(),'starts':set(),'ends':set(),'end_status':set(),'completed':0,'failed':0,'reconnects':0,'errors':0})
+        s=sessions.setdefault(sid,{'families':set(),'starts':set(),'ends':set(),'end_status':set(),'completed':0,'failed':0,'unknown':0,'reconnects':0,'errors':0})
         if isinstance(e.get('family'),str) and e['family']:s['families'].add(e['family'])
         if kind=='session_started':s['starts'].add(parse_time(e.get('time')))
         elif kind=='session_finished':
@@ -47,7 +47,7 @@ def session_rows(events):
             values=reward.get('totals',{});coverage=reward.get('coverage',{});reviewed=reward.get('reviewed',0);conflicts=reward.get('conflicts',0)
         rows.append(dict(id=sid,family=family,start=start,end=end,seconds=seconds,quality=quality,
                          status=next(iter(s['end_status'])) if len(s['end_status'])==1 else None,
-                         completed=s['completed'],failed=s['failed'],reconnects=s['reconnects'],errors=s['errors'],
+                         completed=s['completed'],failed=s['failed'],unknown=s['unknown'],reconnects=s['reconnects'],errors=s['errors'],
                          estimates=values,coverage=coverage,reviewed=reviewed,conflicts=conflicts))
     return sorted(rows,key=lambda r:(r['start'] or r['end'] or datetime.min.replace(tzinfo=timezone.utc),r['id']),reverse=True)
 
@@ -86,9 +86,9 @@ def export_sessions(file,rows):
     """Anonymized CSV: no session IDs, times, custom filenames, preset names, raw
     messages, or arbitrary user-provided strings. Missing amounts are empty cells.
     """
-    keys=list(LABELS);columns=['mode','history','duration_seconds','completed','failed','reconnects','errors','observer_reviewed','conflicting_estimates']
+    keys=list(LABELS);columns=['mode','history','duration_seconds','completed','failed','unknown','reconnects','errors','observer_reviewed','conflicting_estimates']
     columns += [part for k in keys for part in (k+'_estimate',k+'_observed_runs')]
     writer=csv.writer(file);writer.writerow(columns)
     for r in rows:
         mode=r['family'] if r['family'] in REWARD_JOURNAL_FAMILIES else 'Custom macro' if isinstance(r['family'],str) and r['family'].startswith('custom:') else 'Unknown'
-        writer.writerow([mode,r['quality'],round(r['seconds'],3) if r['seconds'] is not None else '',r['completed'],r['failed'],r['reconnects'],r['errors'],r['reviewed'],r['conflicts']]+[part for k in keys for part in (r['estimates'].get(k,''),r['coverage'].get(k,0))])
+        writer.writerow([mode,r['quality'],round(r['seconds'],3) if r['seconds'] is not None else '',r['completed'],r['failed'],r['unknown'],r['reconnects'],r['errors'],r['reviewed'],r['conflicts']]+[part for k in keys for part in (r['estimates'].get(k,''),r['coverage'].get(k,0))])

@@ -50,3 +50,54 @@ def positioned_click(api, x, y, *, button='left', sleep, guard=lambda: None,
                     geometry_safe=geometry_safe,settle=settle,after_nudge=after_nudge)
     guard()
     return dispatch_click(api,button=button)
+
+
+class RecordingDesktopInput:
+    """Checked Win32 SendInput for lossless down/up and injected cursor motion.
+
+    Uses the same input mechanism as the native desktop backend, without its
+    automatic focus activation or per-call pauses. No posted window messages.
+    """
+    def __init__(self, user32, width, height):
+        import ctypes as c
+        from ctypes import wintypes as w
+        class Mouse(c.Structure):
+            _fields_ = [('dx',c.c_int32),('dy',c.c_int32),('data',c.c_uint32),('flags',c.c_uint32),('time',c.c_uint32),('extra',c.c_size_t)]
+        class Key(c.Structure):
+            _fields_ = [('vk',c.c_uint16),('scan',c.c_uint16),('flags',c.c_uint32),('time',c.c_uint32),('extra',c.c_size_t)]
+        class Hardware(c.Structure):
+            _fields_ = [('msg',c.c_uint32),('lo',c.c_uint16),('hi',c.c_uint16)]
+        class Payload(c.Union):
+            _fields_ = [('mouse',Mouse),('key',Key),('hardware',Hardware)]
+        class Input(c.Structure):
+            _fields_ = [('kind',c.c_uint32),('payload',Payload)]
+        self.c,self.Mouse,self.Key,self.Input=c,Mouse,Key,Input
+        self.send=user32.SendInput
+        self.send.argtypes=[c.c_uint32,c.POINTER(Input),c.c_int]
+        self.send.restype=c.c_uint32
+        self.width,self.height=width,height
+
+    @staticmethod
+    def normalize(value, extent):
+        if not 0<=value<extent:raise InputRejected('mouse coordinate outside monitor')
+        return min(65535,(value*65536+extent-1)//extent)
+
+    def _send(self, event):
+        if self.send(1,self.c.byref(event),self.c.sizeof(event))!=1:
+            raise InputRejected('Windows SendInput rejected event')
+
+    def move(self,x,y):
+        e=self.Input();e.kind=0
+        e.payload.mouse=self.Mouse(self.normalize(x,self.width),self.normalize(y,self.height),0,0x8001,0,0)
+        self._send(e)
+
+    def key(self,vk,scan,flags):
+        e=self.Input();e.kind=1
+        # Keep recorded scan codes and extended/release flags. VK is used only
+        # when no scan code was recorded.
+        e.payload.key=self.Key(0 if scan else vk,scan,flags|(8 if scan else 0),0,0)
+        self._send(e)
+
+    def button(self,flags):
+        e=self.Input();e.kind=0;e.payload.mouse=self.Mouse(0,0,0,flags,0,0)
+        self._send(e)

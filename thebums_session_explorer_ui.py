@@ -18,13 +18,13 @@ def open_explorer(owner,events):
     period=tk.StringVar(value='All dates');period_box=ttk.Combobox(controls,state='readonly',values=['All dates','Last 7 days','Last 30 days'],textvariable=period,width=16);period_box.pack(side='left',padx=6)
     complete=tk.BooleanVar(value=False);ttk.Checkbutton(controls,text='Complete history only',variable=complete,command=lambda:refresh()).pack(side='left')
     info=note(w);frame=ttk.Frame(w);frame.pack(fill='both',expand=True,padx=10,pady=5)
-    tree=ttk.Treeview(frame,columns=('start','macro','duration','completed','failed','reconnects','history'),show='headings',selectmode='extended',height=12)
-    for k,label,width in [('start','Started',145),('macro','Game mode',225),('duration','Duration',80),('completed','Completed',75),('failed','Failed',65),('reconnects','Reconnects',85),('history','Record quality',150)]:tree.heading(k,text=label);tree.column(k,width=width)
+    tree=ttk.Treeview(frame,columns=('start','macro','duration','completed','failed','unknown','reconnects','history'),show='headings',selectmode='extended',height=12)
+    for k,label,width in [('start','Started',145),('macro','Game mode',225),('duration','Duration',80),('completed','Completed',75),('failed','Failed',65),('unknown','Unknown',70),('reconnects','Reconnects',85),('history','Record quality',150)]:tree.heading(k,text=label);tree.column(k,width=width)
     scroll=ttk.Scrollbar(frame,command=tree.yview);tree.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');tree.pack(fill='both',expand=True)
     summary=tk.Text(w,height=11,state='disabled',bg='#111827',fg='#e5e7eb',wrap='word');summary.pack(fill='both',expand=True,padx=10,pady=4)
     def selected():return [current[int(x)] for x in tree.selection()]
     def update_summary(_=None):
-        chosen=selected();g=aggregate(chosen or current);counts=g['counts'];n=g['sessions'];s=[f'{n} session(s) — {g["closed"]} with valid start and end | {"Selected rows" if chosen else "All filtered rows"}',f'Recorded completed: {counts["completed"]}   Failed: {counts["failed"]}   Reconnects: {counts["reconnects"]}   Errors: {counts["errors"]}',f'Completion rate: {fmt(g["completion_rate"]*100)+"%" if g["completion_rate"] is not None else "Not recorded"} (recorded results only)',f'Completed per hour: {fmt(g["completed_per_hour"])} (complete sessions only)','Reward estimates — observed values only, not confirmed totals:']
+        chosen=selected();g=aggregate(chosen or current);counts=g['counts'];n=g['sessions'];s=[f'{n} session(s) — {g["closed"]} with valid start and end | {"Selected rows" if chosen else "All filtered rows"}',f'Recorded completed: {counts["completed"]}   Failed: {counts["failed"]}   Unknown: {counts["unknown"]}   Reconnects: {counts["reconnects"]}   Errors: {counts["errors"]}',f'Completion rate: {fmt(g["completion_rate"]*100)+"%" if g["completion_rate"] is not None else "Not recorded"} (recorded results only)',f'Completed per hour: {fmt(g["completed_per_hour"])} (complete sessions only)','Reward estimates — observed values only, not confirmed totals:']
         for k,label in LABELS.items():
             total=g['estimates'].get(k);rate=g['reward_per_hour'].get(k);s.append(f'{label}: {fmt(total,0)}  |  {fmt(rate)}/h  |  {g["coverage"].get(k,0)}/{g["reviewed"]} reviewed; hourly coverage {g["closed_coverage"].get(k,0)}/{g["closed_reviewed"]}')
         s.append('Hourly estimates use all complete selected session time, including pauses. Missing values remain unknown; low coverage is not evidence of low earnings.')
@@ -36,7 +36,7 @@ def open_explorer(owner,events):
         tree.delete(*tree.get_children());
         for i,r in enumerate(current):
             start=r['start'].astimezone().strftime('%d %b %Y %H:%M') if r['start'] else 'Not recorded';seconds=r['seconds'];duration=f'{int(seconds)//3600}h {int(seconds)%3600//60}m' if seconds is not None else 'Unknown'
-            tree.insert('','end',iid=str(i),values=(start,r['family'] or 'Unknown',duration,r['completed'],r['failed'],r['reconnects'],r['quality']))
+            tree.insert('','end',iid=str(i),values=(start,r['family'] or 'Unknown',duration,r['completed'],r['failed'],r['unknown'],r['reconnects'],r['quality']))
         info.configure(text=f'{len(current)} of {len(allrows)} recorded sessions. Select multiple rows to summarize them together.');update_summary()
     def export():
         chosen=selected() or current

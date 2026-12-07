@@ -1,5 +1,8 @@
 # Female Raid Blood Awakening
 
+> **Locked Until Update** — Blood Awakening mechanics changed. This built-in macro cannot be started. The old guide and settings are retained for future repair.
+
+
 ## Skill Layouts
 **Before Shift — Black Flare (slot 1) and Titan Shifting (slot 5); Founder's Order (slot 2) when Buff before Shift is enabled**
 

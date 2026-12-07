@@ -1,14 +1,18 @@
 {
   "schema": 1,
-  "version": "1.5.4",
+  "version": "1.5.5",
   "files": {
     ".gitignore": {
       "bytes": 2219,
       "sha256": "a1306e67d80d72d39b8e6655a08cfa8a5b147117b20a6faa207c92da78026a51"
     },
     "README.md": {
-      "bytes": 30545,
-      "sha256": "ef8a2c9022f8ec78327726e4e717bfcfb7e411a5b9fcaa6a205899cd4870a5ff"
+      "bytes": 33049,
+      "sha256": "ca319867f989861cb4dde560eda8ae01bcc2eb0199ad621aa57b816706be1432"
+    },
+    "README_RECORDING_UI_RESCUE_PATCH.txt": {
+      "bytes": 1788,
+      "sha256": "200878e09dd4fdcec948c6d8e1832cb42d479f52117869e401ba19a5099be15f"
     },
     "V1.5.1_VALIDATION.txt": {
       "bytes": 321,
@@ -19,8 +23,8 @@
       "sha256": "b2c80152151e30bd9de8b7edd1383dc38a79aaf0bb20ff9eb4923a64aa181120"
     },
     "WINDOWS_TEST_GUIDE.txt": {
-      "bytes": 19180,
-      "sha256": "322f6ce9caaefe7e147445ce387195ad915e5b7a6ce9ca0015871540c7f542fb"
+      "bytes": 19869,
+      "sha256": "a509056e0644b1766f5da44b2c095f50810e5aa28a982d584ca6c7fad245c11b"
     },
     "build.bat": {
       "bytes": 4182,
@@ -90,6 +94,54 @@
       "bytes": 592,
       "sha256": "74ee2428ee596fc4b484b5994e445867858aa76ada4f20fa3c6acf3e4022abe8"
     },
+    "developer/V155_ATTACK_BLOOD_AWAKENING_HANDOVER.md": {
+      "bytes": 2299,
+      "sha256": "5af7545105fc6113b69892f4dfa9aff0729fadfa62f80a3138dc0e3bcf6b03cf"
+    },
+    "developer/V155_ATTACK_BLOOD_COMBAT_TIMING_HOTFIX.md": {
+      "bytes": 3404,
+      "sha256": "74ba5e8ba3fd617fb5db92d69252b1f109eda609e8594b67f710eb7d3ef70380"
+    },
+    "developer/V155_ATTACK_BLOOD_FRITZ_ROUTE_FAST_ACK.md": {
+      "bytes": 3132,
+      "sha256": "9bbef781ac23980defda034cea44df7db3b0ddd9657a32cc977010b68cc9b41b"
+    },
+    "developer/V155_ATTACK_BLOOD_HUD_HOTFIX.md": {
+      "bytes": 2166,
+      "sha256": "334183c5a649db7b2b51adfadc0544564058e0250852440022a47dc1bf8bd2fb"
+    },
+    "developer/V155_ATTACK_BLOOD_LAYOUT_UPDATE.md": {
+      "bytes": 1121,
+      "sha256": "fef9fbc864d07b71fe5bb39cffcfc205f8cb31c04476760ce9e21a6ff7d861e9"
+    },
+    "developer/V155_ATTACK_BLOOD_METEORIC_RAIN.md": {
+      "bytes": 978,
+      "sha256": "965c5646c28c9ff4c56735f6d7aaced698ecd16c31f90faf7822bf9b48e95ff0"
+    },
+    "developer/V155_ATTACK_BLOOD_METEORIC_REAL_ICON.md": {
+      "bytes": 1090,
+      "sha256": "ddf3695523ae49b3760043beef4e15b719c7dec5ca4d5d3f308bf244a926e3a6"
+    },
+    "developer/V155_ATTACK_BLOOD_OPENING_ROUTE.md": {
+      "bytes": 2454,
+      "sha256": "f1987a0f99df31adf0fdccc87b7139962c74eecefbcd13d16ee61522b8f2a5e0"
+    },
+    "developer/V155_ATTACK_BLOOD_SINGLE_DASH_ROUTE.md": {
+      "bytes": 1047,
+      "sha256": "947e0739be57f96e590ab06280dab84728b58f314129b9f7b1c7b5068c891a0d"
+    },
+    "developer/V155_COMBAT_CACHE_BENCHMARK.json": {
+      "bytes": 656,
+      "sha256": "c88799f5d86ecb97e7f0e14b4de24c64b51f3a56915c617e14071de802658f96"
+    },
+    "developer/V155_COMBAT_RECOVERY_HANDOVER.md": {
+      "bytes": 3231,
+      "sha256": "bf36265c7d3d70dff8b2dd66ec839347bd8c48429be7525d9cd4b80e73a81201"
+    },
+    "developer/V155_COMBAT_REGRESSION.txt": {
+      "bytes": 571,
+      "sha256": "128362463c1e6140c90a7a28c49212247e7b88853cb413fc3964045b08e4df54"
+    },
     "developer/V155_HANDOVER.md": {
       "bytes": 1426,
       "sha256": "6b8fffbf25bc9fe235256b9c96266a000dbbc46adbae5c8b21b0a0f2e11f2629"
@@ -98,9 +150,57 @@
       "bytes": 512,
       "sha256": "fda01a9fb2592b2116b5b9a7d33b378814ca229383607880ab3a99bfd242c2e5"
     },
+    "developer/V155_RAID_RESULT_HOTFIX.md": {
+      "bytes": 2337,
+      "sha256": "ed0a597d69b38ae82f88a8a11a5b973bb9f46f8186fbe48b498e46e0a0f02815"
+    },
+    "developer/V155_RAID_RESULT_REGRESSION.txt": {
+      "bytes": 1072,
+      "sha256": "a3bfb4c023f4cabdadb14e5a411bed882e39785972c79f5c1cd8dc8b6c44d1df"
+    },
     "developer/V155_REGRESSION.txt": {
       "bytes": 592,
       "sha256": "7fd438fb37178e580e39f988fb6e185697699edcf1257deab00f6d31f38bb33e"
+    },
+    "developer/V155_TINYTASK_FOREGROUND_HOTFIX.md": {
+      "bytes": 1412,
+      "sha256": "0a199f6e29649f38f782f76faa6a339e63e1756369993a49c9eedd566d970725"
+    },
+    "developer/V155_TINYTASK_HEATWAVE_REGRESSION.txt": {
+      "bytes": 432,
+      "sha256": "91072cef710c506f0f55cf0dac73c353abf21a14e1b2888d044cd399f1fedfc3"
+    },
+    "developer/V155_TINYTASK_HEATWAVE_TAKEOVER.md": {
+      "bytes": 2288,
+      "sha256": "a57922bc205073a49a780b5930292b46c3a0c0c2bb5eddd30705e523028891fe"
+    },
+    "developer/V155_TINYTASK_INLINE_UI.md": {
+      "bytes": 1583,
+      "sha256": "219c30ea2fccd3ba84b9a19b55db3363bbcb0daf9cf2a974876237c3adc81746"
+    },
+    "developer/V155_TINYTASK_NATIVE_INPUT_REGRESSION.txt": {
+      "bytes": 831,
+      "sha256": "19af57ea82d2061abb54cf2548ee6590654ffb8426f6e778a1ea21217046e35f"
+    },
+    "developer/V155_TINYTASK_NATIVE_INPUT_RELIABILITY.md": {
+      "bytes": 5199,
+      "sha256": "06524ffc824c27b7e070cbcc47cfa5141ff8e1ef30fb976fdc746ae53645b8d9"
+    },
+    "developer/V155_TINYTASK_PROFILE_COMPATIBILITY.md": {
+      "bytes": 2795,
+      "sha256": "a3b928c190f20fd1778134c28c2cd2e995bc7be3d5c6dc5328c4eb86a5f66e3d"
+    },
+    "developer/V155_TINYTASK_READABLE_UI.md": {
+      "bytes": 2088,
+      "sha256": "0422d73eeb8b3743c501852cc16cc6b1521e954d02c85977724216f98d62dffd"
+    },
+    "developer/V155_TINYTASK_TERMINAL_RESTART_HOTFIX.md": {
+      "bytes": 2424,
+      "sha256": "ed4da8a7e3d404c5db80de9b100f3ec9cdef99d80d0c3cc4e1c87ce30542ba02"
+    },
+    "developer/V155_TINYTASK_TERMINAL_RESTART_REGRESSION.txt": {
+      "bytes": 433,
+      "sha256": "4ce5e736fc43876810329b9dbefae8821ddd347d6fc6b1341c4f6caf76a685f1"
     },
     "developer/V156_HANDOVER.md": {
       "bytes": 1164,
@@ -141,6 +241,10 @@
     "developer/adaptive_reconnect_scan_benchmark.json": {
       "bytes": 800,
       "sha256": "d32353e2ee81c63d4d87eab99a87951af4fefc5568f99bd7914aa6fdbfc86be5"
+    },
+    "developer/bench_combat_performance_v155.py": {
+      "bytes": 2544,
+      "sha256": "e508dc94601f8976b6dde9b423ef6ae013ce6a81a264d36570c93bce3bcc7863"
     },
     "developer/bench_glyph_distance.py": {
       "bytes": 2114,
@@ -266,6 +370,10 @@
       "bytes": 12019,
       "sha256": "f6e363b1e5e27ad93e3deb52be20d5c3204449c416234725d26157847a2fcf8d"
     },
+    "developer/tests/test_attack_blood_update.py": {
+      "bytes": 13853,
+      "sha256": "99eaf6cad7f567e240956182503f07a622cb20504326b14c5eb1e2813351d466"
+    },
     "developer/tests/test_backwards_movement.py": {
       "bytes": 2587,
       "sha256": "4a827c82c8e00bbc63e05b73c044da99eff78d8f27fdef4503b5faa01460e595"
@@ -282,13 +390,17 @@
       "bytes": 2064,
       "sha256": "47e9df02f0b651e4fc6f6f1a2e4762209d94c70395d6e8629ebc1dd943e37a29"
     },
+    "developer/tests/test_combat_performance_v155.py": {
+      "bytes": 6563,
+      "sha256": "21c9fe403e1c05f6642e5ff78af563205db27da7875b43d827ea3bb15ca54953"
+    },
     "developer/tests/test_compact_projection.py": {
       "bytes": 2540,
       "sha256": "3598564d7ed87363babd8b77e40bb0cb935cd0aefaf60abfb9d4075d064a3d17"
     },
     "developer/tests/test_config_followup.py": {
-      "bytes": 3855,
-      "sha256": "cb7cbb97032290b094327855b0f54c55c755fbc0bf5de471a5f467e8fcf9110b"
+      "bytes": 5474,
+      "sha256": "45b82281a98145bab7d8630faf0b8bab4da1991297c14a59a86ac406f2a71f76"
     },
     "developer/tests/test_connection_failed_error2.py": {
       "bytes": 3017,
@@ -315,8 +427,8 @@
       "sha256": "ac711463e22accbe84c5124b79d17ccc83268c8000f88985a0c64411f26c8ec8"
     },
     "developer/tests/test_movement_recording_followup.py": {
-      "bytes": 8421,
-      "sha256": "e62281b1e2af3f3f58ea3b29ff1b32bb903cd79d9ef39c1499d3446719ceae42"
+      "bytes": 8696,
+      "sha256": "0e1a3367173d19a1d5abda6c939856ea3f1cc6629a2b67a1cbd021bca9b9b478"
     },
     "developer/tests/test_performance_v155.py": {
       "bytes": 1986,
@@ -325,6 +437,10 @@
     "developer/tests/test_ps_code_hotfix_v159.py": {
       "bytes": 2487,
       "sha256": "dbc26a29479c5b31c24eef2bd5ee73e01703782ddc276bfccc88613f7656f4b7"
+    },
+    "developer/tests/test_raid_result_v155.py": {
+      "bytes": 7906,
+      "sha256": "525944935b01b08888c6c2a861e4f85c33102dc1fb04c785215f156206f19767"
     },
     "developer/tests/test_reconnect_entry_gate.py": {
       "bytes": 7186,
@@ -346,6 +462,26 @@
       "bytes": 7059,
       "sha256": "8f6f8dceb57c892d7c9ca0882fdc39653a96b162d7fce2f34d281e01715ddc30"
     },
+    "developer/tests/test_recording_focus_v155.py": {
+      "bytes": 4992,
+      "sha256": "901b219d822fe6d4913dbfa5eb381546dc76b8a478d9e6be3422d085187e22d0"
+    },
+    "developer/tests/test_recording_heatwave_takeover_v155.py": {
+      "bytes": 9850,
+      "sha256": "276b7ab1c40d2276ad0845df82fb0e4f6d4ab17d799dd31f0e6fb8761944e109"
+    },
+    "developer/tests/test_recording_inline_ui_v155.py": {
+      "bytes": 8758,
+      "sha256": "45b0f95d90fc64e6d982063238c8bae12b14ff6ed2a93baa9a978cf5d4aa88e2"
+    },
+    "developer/tests/test_recording_reliability_v155.py": {
+      "bytes": 10329,
+      "sha256": "aad484efe7d66dbe1bba4e663affed60713201532996e7634417aa026e14d1a6"
+    },
+    "developer/tests/test_recording_rescue_v155.py": {
+      "bytes": 3636,
+      "sha256": "7ea63a36340420a4b5c513b3a6975d193c0077f665cb0042b6e4fb73aeb0e0e1"
+    },
     "developer/tests/test_recording_retry_recovery.py": {
       "bytes": 8079,
       "sha256": "df523272a3dc13e61eca61dcbdadb1b98c2610975b7009d9eb9bc89fe7444621"
@@ -353,6 +489,14 @@
     "developer/tests/test_recording_start_hotfix.py": {
       "bytes": 3194,
       "sha256": "c89f828a829fdbb4ddc9112374c56d9eb43438ddfb229db03b1b5dfa88299bad"
+    },
+    "developer/tests/test_recording_terminal_restart_v155.py": {
+      "bytes": 6282,
+      "sha256": "5fadc176852ce75a5650698a801ef956c0ac5fb03d4893e4095f9ad0085011b2"
+    },
+    "developer/tests/test_recording_universal_v155.py": {
+      "bytes": 6467,
+      "sha256": "f903563777d3efbdc9bb17cd51ed066b42d182cea582695db33d4c1e96cab905"
     },
     "developer/tests/test_release_preflight_v157.py": {
       "bytes": 2338,
@@ -411,8 +555,8 @@
       "sha256": "fe0e66bce9f49c24173225401db69309ab70d7dc8d20b14122a6da1fcaf47db8"
     },
     "developer/tests/test_windows_followup.py": {
-      "bytes": 6988,
-      "sha256": "17ad0a7c1f60735ff7a2ea9af59236754559131929e9133b035a3879e97c48f6"
+      "bytes": 7101,
+      "sha256": "e9d7e111ef76522f97a66d9ba1bf21c4381dcd08cf24fe62c296addb661ddb16"
     },
     "developer/tests/test_windows_second_feedback.py": {
       "bytes": 6577,
@@ -539,24 +683,24 @@
       "sha256": "1c7eab0a74573ba1bb6b63886406ad735a2f300ec9f74f5d77165ba28aedb50e"
     },
     "guides/advanced_macro_studio.txt": {
-      "bytes": 2222,
-      "sha256": "d06eae8adf96f2214ddb3a381c2e14cf89307a8da5aadcdd89eb55657d860fef"
+      "bytes": 2720,
+      "sha256": "d45c866eb3a7ebc93e6694d8897e733477b51ffc3d765404b83e6e3481e89554"
     },
     "guides/build_attack_titan.txt": {
       "bytes": 5366,
       "sha256": "5196ca0240680a042d8de64a3ad5561f4022850dc564c968fccb42faef1874ce"
     },
     "guides/build_attack_titan_blood.txt": {
-      "bytes": 3903,
-      "sha256": "277e9d278123e3a40ff97463da33c75e4d153760ebe4cd5042ab525ada7b1d16"
+      "bytes": 5311,
+      "sha256": "94632be9ed9364dfd8ca0c83901a83ef314a3828275d1ee73d9dc9f517fc88ff"
     },
     "guides/build_blood.txt": {
-      "bytes": 785,
-      "sha256": "24915340cd24a1b3a5adc8443caf499014938c3d9858040ab91b6c4c00a9518b"
+      "bytes": 950,
+      "sha256": "766725835ad75306c022c6bf75a98aa6bfca2ead12d72a78f8be2f7611f24e16"
     },
     "guides/build_female.txt": {
-      "bytes": 2585,
-      "sha256": "bb7876c1e5e8bc12c9ee30e6c76102b722a0ad1e7269ea5a8e6566ee8e32cb3e"
+      "bytes": 2750,
+      "sha256": "a4aedb790cb168c1e782c3a603e3956b71b6c12847ef993b93b79c6099c3662c"
     },
     "guides/build_outskirts_fritz.txt": {
       "bytes": 727,
@@ -571,16 +715,28 @@
       "sha256": "b9c199c12e380f99cc96e7c3cca09ab3f9d00078c80b28eb0649ff35d1825582"
     },
     "guides/custom_macro_commands.txt": {
-      "bytes": 9001,
-      "sha256": "4ff0ec4632f2584b7bb84357f066355565eebc3d117de214627567dbe78b6962"
+      "bytes": 10871,
+      "sha256": "cf71930efb351b9a032d4205a3f9a4de8d3a9ff734f551d71b7a26cb06be76f5"
+    },
+    "guides/images/attack_blood_chaos.png": {
+      "bytes": 12557,
+      "sha256": "e35f1b3fd19b9f5f8771075f5caa288eb4c2b8bebf70848b84442976adebb097"
+    },
+    "guides/images/attack_blood_flash_bang.png": {
+      "bytes": 22215,
+      "sha256": "bb3c9c2820710158c4fc836e65f48e34ea2a28e37e7664ba3261d1b8f38bebae"
+    },
+    "guides/images/attack_blood_meteoric_rain.png": {
+      "bytes": 8459,
+      "sha256": "cd61c536eb1248d1e7284ebe09577a74df68e9eb5116a5c7d4cb076538972665"
     },
     "guides/images/attack_blood_skill2.png": {
-      "bytes": 10825,
-      "sha256": "88e969c5a4a44c32b707c88d60c4fde1a4c9926ae079503a7e8f37b576d4e797"
+      "bytes": 11174,
+      "sha256": "be3fbac4aa74db71adcc2015a3b133f0b17db6e889b6e7b72b2b73236004881d"
     },
     "guides/images/attack_blood_skill5.png": {
-      "bytes": 9726,
-      "sha256": "f8fba385d540f794ab28d489e4bee09bb248664c03d74920a888fbf793477621"
+      "bytes": 24286,
+      "sha256": "44009a7227cc424ce30ead0409a4a9f897145bab053b720e8adf91d1e8085ddd"
     },
     "guides/images/layout_all.png": {
       "bytes": 145002,
@@ -593,6 +749,10 @@
     "guides/images/layout_attack_before.png": {
       "bytes": 78875,
       "sha256": "eab26714a6c9ab4f086a4260570071940f1a12d2722f934a5ce15a1c7886d14f"
+    },
+    "guides/images/layout_attack_blood_before.png": {
+      "bytes": 125295,
+      "sha256": "485d8dff29ae3f2de15fdad622928b6d95f4df890c0f4d0a9ef14dd73d885f87"
     },
     "guides/images/layout_blood.png": {
       "bytes": 135616,
@@ -637,6 +797,26 @@
     "image/alt_retry_button.png": {
       "bytes": 3778,
       "sha256": "bc96184c5013aed478955a376985e99b9fdf12cb6ca1faa98c9963614af97b12"
+    },
+    "image/attack_blood_anchor3.png": {
+      "bytes": 11903,
+      "sha256": "013db8b0c7cc117d24ffae05e3a9ccc1edc6dd331c98595218c2c2b2a324d1b0"
+    },
+    "image/attack_blood_chaos.png": {
+      "bytes": 12277,
+      "sha256": "077d012e89498e5fd00a3b885df6145177b4f9f8045052172c5e8814d2b97b4c"
+    },
+    "image/attack_blood_chaos_dark.png": {
+      "bytes": 9548,
+      "sha256": "b497a9f127fe7a65ee0fc283114795fafd4b96f4d8834c6fd5b861b14b6d501b"
+    },
+    "image/attack_blood_flash_new.png": {
+      "bytes": 11639,
+      "sha256": "4952e6ec69927124627bc1919909c8665aea8c5f11ed5fa38ed7b633b8b99b12"
+    },
+    "image/attack_blood_meteoric_rain.png": {
+      "bytes": 14538,
+      "sha256": "c7de81964666519db4473a7350a37eb2c3fc885f579f4c579a6fcdc7c059c44a"
     },
     "image/buff_anchor3.png": {
       "bytes": 6738,
@@ -757,6 +937,10 @@
     "image/finish_button.png": {
       "bytes": 5498,
       "sha256": "48c3d2d46bb514c70db885dce5fc63128af369d71f51375f9f7aba30629bff9f"
+    },
+    "image/flash_bang.png": {
+      "bytes": 11174,
+      "sha256": "be3fbac4aa74db71adcc2015a3b133f0b17db6e889b6e7b72b2b73236004881d"
     },
     "image/fs_confirm_cancel.png": {
       "bytes": 3088,
@@ -982,6 +1166,18 @@
       "bytes": 169901,
       "sha256": "28697586d03ca4e936772665398a3e3521b05cf14038e81bf1f3311a9f984222"
     },
+    "image/raid_result_completed.png": {
+      "bytes": 38294,
+      "sha256": "7170f639ab7bc20762775cc347b8d476feeaf86414bc17a1bdbbbade78cff4df"
+    },
+    "image/raid_result_retreat_completed.png": {
+      "bytes": 44167,
+      "sha256": "4031e6481219d98a0f07b0f4338e70f67a180da8c11a718e1be69a7a4e4c4459"
+    },
+    "image/raid_result_retreat_failed.png": {
+      "bytes": 24111,
+      "sha256": "a2fcedf709abf7a290dd344e75339bdf0900473a93bb7f0c42ec5c07280fd4c2"
+    },
     "image/raid_skip_text.png": {
       "bytes": 3192,
       "sha256": "4c278392dfb1d8a830fae8c80503c9b2ac4efbf574649cf9fa5c0c92017b881d"
@@ -1119,12 +1315,12 @@
       "sha256": "2268426d46a536708eceff81aea4c5ca9d0ada1ffd91f72d7aef8a8e834377ed"
     },
     "main.py": {
-      "bytes": 918295,
-      "sha256": "dbc43ffc46e34583716324d98a75ec36af18225e0c8ae56b790ffe3edf8717e8"
+      "bytes": 993509,
+      "sha256": "8d9e9f9f8286c37b297c35cfce71f3faf5a6a690f57d33cf62f1ef242fbebb08"
     },
     "raid_vision.py": {
-      "bytes": 16338,
-      "sha256": "99f6e1b2d2c4aa8f1adde6b64ab78f28bba758d098b5a73d2089456f57eecf34"
+      "bytes": 19977,
+      "sha256": "7d9a02a40279e318378616aa3861c40af7b4c6d15c6f91e37a90b8ae84a578f7"
     },
     "requirements-hybrid-ai.txt": {
       "bytes": 127,
@@ -1153,6 +1349,10 @@
     "thebums_adaptive_reconnect.py": {
       "bytes": 10680,
       "sha256": "b34d1a8dd70814fbcd314d3cac27a5bfeb1d2a51260c5b6e43a8171f66c4e04e"
+    },
+    "thebums_attack_blood.py": {
+      "bytes": 6027,
+      "sha256": "d582a2b802b5e2ca53e9c93bf2dce5ced60c2c062b3056fa758e882dae2aabb9"
     },
     "thebums_buff.py": {
       "bytes": 7989,
@@ -1191,8 +1391,8 @@
       "sha256": "5e4925bbf7a6ca0c4be1a79d804831ac2aad7448d613156f4ca7bf320795bc88"
     },
     "thebums_input.py": {
-      "bytes": 2111,
-      "sha256": "e471073c158161cb0bd8b6fabd8f9ec1d4aa18f05ea37cb3535b2db5c812cefa"
+      "bytes": 4371,
+      "sha256": "b6be56c7c4ae0daf1cc757d4a264081f53e694222934aa6d6a75a3c11a285ac4"
     },
     "thebums_macro_pack.py": {
       "bytes": 5998,
@@ -1218,29 +1418,33 @@
       "bytes": 5434,
       "sha256": "79dc12b6357ba29605712e963b202312f58ebc409f0fa3cb647218074feace1f"
     },
+    "thebums_raid_result.py": {
+      "bytes": 4870,
+      "sha256": "a08b333ede2f1dfc7248face74de2d8974d6494ddabb6b4c244777f922223c3c"
+    },
     "thebums_reconnect.py": {
       "bytes": 80553,
       "sha256": "76fe590bc1f80ba5a27634aaaf2bab94f14bf31a9a49c42750abca2a440c4107"
     },
     "thebums_recording.py": {
-      "bytes": 10057,
-      "sha256": "92c875e22bc75fd5ac15cc8cd7822275e6a790da1b2b5cc81c5c373fd9af68b8"
+      "bytes": 18703,
+      "sha256": "d3f788d11480d40580caa99eb741edec8141611d85b0e461013d0ec23e3ab15a"
     },
     "thebums_recording_debugger.py": {
       "bytes": 2176,
       "sha256": "91581fd666863fb0718a299d7b2ba7ffae743f20eab0460b1b12c708b69e3fc3"
     },
     "thebums_session_explorer.py": {
-      "bytes": 6501,
-      "sha256": "e4fcb2f23bf2d5ef952fb481393803cdd230a2cbee7cde7bd54826b987f04802"
+      "bytes": 6585,
+      "sha256": "f2c1640fe4f6ef1d1c4f9147362a58b666483da91fe9462c2ed84e894eab83af"
     },
     "thebums_session_explorer_ui.py": {
-      "bytes": 5563,
-      "sha256": "7a38109763a5864757310fc5602a7ebe5a83ad484bb9855bed9c56fa528418a8"
+      "bytes": 5642,
+      "sha256": "fe3a0cc3f8c06e87e365d7386e48ff3b4911631edbd7736266ad4a4ffd2e2f92"
     },
     "thebums_skill_scheduler.py": {
-      "bytes": 29062,
-      "sha256": "7b25f425b90256e20743f63f13098da16ffa5c2d6bdc0693584740852ec6a794"
+      "bytes": 31317,
+      "sha256": "6b92ed4fb080630a745466f33ca7333f2820cea5cea1f247ce9fa4311f742e95"
     },
     "thebums_studio.py": {
       "bytes": 11416,
@@ -1255,8 +1459,8 @@
       "sha256": "a3807de2246a3f59e1d0cd49cf350006bd677e8f11ab0105137f16c33d000bca"
     },
     "thebums_universal_reconnect.py": {
-      "bytes": 29885,
-      "sha256": "4a29a654079e3615bcc0b668e370c30cf81216b39ce3997de6dedcba50877738"
+      "bytes": 30727,
+      "sha256": "8a32c2a63bfc9e03cd354efd33dc3247925226a26b6bdc2a488adf77727bbd94"
     },
     "thebums_update_download.py": {
       "bytes": 7980,
@@ -1284,7 +1488,7 @@
     },
     "version_info.txt": {
       "bytes": 642,
-      "sha256": "6ba5fd62aa2751ef8dd715153097ba04257c053c3812dc8f6476b9d3d9613fa6"
+      "sha256": "bfe4affa9786c0c4159dba30a40b68da0ca7b9a20035d30ff65c068aea9023f2"
     }
   }
 }

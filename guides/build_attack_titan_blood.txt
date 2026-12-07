@@ -4,52 +4,51 @@
 
 
 ## Skill Layouts
-**Before Shift — only two required slots**
+**Before Shift — updated five-skill layout; slots 2, 4 and 5 are mandatory**
 
-Skill 2: **Acoustic Shells**
+![Before Shift - Blood Awakening full layout](images/layout_attack_blood_before.png)
 
-![Acoustic Shells - Skill 2](images/attack_blood_skill2.png)
+Skill 2: **Flash Bang** (raid entry marker and opening cast)
+
+![Flash Bang - Skill 2](images/attack_blood_flash_bang.png)
+
+Skill 4: **Meteoric Rain** (mandatory; cooldown must be verified before Shift)
+
+![Meteoric Rain - Skill 4 (actual in-raid icon)](images/attack_blood_meteoric_rain.png)
+
+The Ready icon above is the actual in-raid capture. The recognition template retains the existing slot border and key label for alignment.
 
 Skill 5: **Titan Shifting**
 
 ![Titan Shifting - Skill 5](images/attack_blood_skill5.png)
 
-**After Shift — same Colossal Titan build as Attack Titan Raid Fritz**
+**After Shift — unchanged Colossal Titan build as Attack Titan Raid Fritz**
 
 ![After Shift - Colossal Titan](images/layout_attack_after.png)
 
 ## Required Titan: Colossal Titan
-**Colossal Titan is mandatory** for this Raid macro. Equip Colossal Titan before starting so Skill 5 shifts to the required form and the post-Shift Heatwave/Skills 5, 3, and 1 routine is available.
-
-## Required Build
-Use a build with **Acoustic Shells in Skill Slot 2** and **Titan Shifting in Skill Slot 5**
-before transforming. The other three pre-Shift skill slots are not used by this route.
-After Shift, use the **same Colossal Titan skill layout** as the Fritz Raid guide.
-This opening does not require Fritz's Flashbang, camera or directional positioning combo.
+Equip **Colossal Titan** and Blood Awakening. The full pre-Shift layout above is the updated recommended build (including the new Skill 1 and Skill 3 icons). Slots 2 (Flash Bang), 4 (Meteoric Rain) and 5 (Titan Shifting) are mandatory. Slots 1 and 3 can use other skills; recognition anchors to Titan Shifting and the fixed key labels, not the Skill 3 icon.
 
 ## Auto Skip Cutscenes
 In **Settings > Macros > Attack Titan Raid Blood Awakening > Edit configs**,
 **Auto skip cutscenes** can be turned ON or OFF. When enabled, the macro finds `skip.png`
-and presses E at the start of the Raid or during phase transitions.
+and presses E at the start of the Raid or during phase transitions. Attack Blood prioritizes a fresh Skip observation before periodic foreground scans in Waiting and opening waits. Strong/weak matching thresholds and Retry verification are preserved.
 
 ## Raid Automation
-The macro starts when `acoustic_shells.png` is detected on the Skill 2 HUD slot.
+The macro starts when the ready Flash Bang (slot 2) and human HUD are verified. Meteoric Rain readiness is checked at its own cast step, not at entry.
 
-1. Immediately press **Skill 2 — Acoustic Shells**.
-2. Wait **1.5 seconds** after casting Acoustic Shells.
-3. Repeatedly press **Skill 5 — Titan Shifting** until `heatwave.png` confirms
-   that Colossal Titan has shifted successfully. **No automatic timeout**.
-4. If Phase 1 cutscene appears, optionally skip it with E.
-5. During Colossal combat, Press Skill 4 once after Shift confirmation. When Heatwave first disappears and returns, leave it enabled. Press Skill 4 again only after the next stable disappearance and return. Skill 5, 3 and 1 each use their own timer; when ready together, they fire in that order.
-6. Raider's Chest is ON by default; Emperor's Trove is OFF by default.
-   Use the Chest 1/Chest 2 **Pick spot** controls in Settings > Macros.
-7. After the real Retry button is detected, the existing results, loot and Retry system
-   handles the end of the Raid. Missing Heatwave by itself never means the Raid failed.
+1. Wait **3.0 seconds** after verified Raid entry (editable).
+2. Execute one native Fritz **Right Dash (D-D)**. No dash spam, camera movement or Back Dash.
+3. Cast **Skill 2 — Flash Bang**, then proceed directly to Meteoric Rain readiness. An optional Flash Bang-to-Meteoric Rain delay defaults to **0.0 seconds** (editable).
+4. Cast **Skill 4 — Meteoric Rain**. The macro immediately scans for two fresh, positive cooldown observations after its own cast, requiring the dimmed Meteoric Rain pattern outside the countdown and newly visible bright timer pixels. The two positive observations are sampled consecutively without a full negative Finish scan between them; a fresh form and Finish candidate check precedes Shift. Missing HUD, cutscenes and unknown icons are not cooldown confirmation. If still visibly ready, retry Meteoric Rain; never Shift on an unconfirmed cooldown.
+5. Only after confirmation, press **Skill 5 — Titan Shifting** until the native Colossal HUD confirms the form. No forced Shift timeout.
+6. Colossal combat uses the native priority **4 > 5 > 3**, only. Skill 1 is never cast by this combat scheduler. Native Heatwave confirmation and repeat timing are unchanged.
+7. Auto Skip, Finish, chest options, Retry, reconnect and loot handling remain native. Free chest defaults ON; paid chest defaults OFF.
 
 ## Shared After-Shift Setup
 The Colossal Titan abilities, Heatwave behavior, Phase 1 cutscene handling, chest
 collection and Retry flow are the **same implementation used by Attack Titan Raid Fritz**.
-Configure independent post-Shift Skill 1, 3 and 5 intervals in this mode's Edit configs.
+Skill 3 is visually detected using the Colossal form3 icon, with a 0.75-second minimum repeat interval (rather than the old fixed 6-second timer). Skill 5 retains its native visual readiness policy and existing fallback interval. Skill 1 is disabled for Attack Blood only.
 
 ## Perks and Artifacts
 The guide shares the Fritz mode's post-Shift recommendations:
@@ -82,7 +81,7 @@ The program does not enter Recovery just because Shift was not confirmed.
 ## Edit Configs and Saving
 Select this macro under **Settings > Macros > Abilities**, then click **Edit configs**.
 The editor opens this mode's own cutscene/chest/Shift/Colossal settings and only its
-applicable shared inputs. Your changes are stored separately in `config.json` and
+applicable shared inputs. Before Shift settings are Wait after Raid detected (3.0s) and Wait after Flash Bang (0.0s). The shared double-tap gap remains editable. Old dash-spam, second-dash gap, camera and Back Dash timings are not used by this route. The opening is native to prevent older saved command overrides bypassing the Meteoric Rain gate. Your changes are stored separately in `config.json` and
 restored when you reopen the app. Other macros' settings are not overwritten.
 
 ## Free chest setting

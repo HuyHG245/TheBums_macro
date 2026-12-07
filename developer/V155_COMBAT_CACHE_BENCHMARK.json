@@ -1,0 +1,17 @@
+{
+  "workload": "three queries on each identical immutable captured frame; v1.5.4 uncached detector vs v1.5.5 cache; not representative of all runtime calls",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "opencv_threads": 1,
+  "frames": 10,
+  "positive_frames": 4,
+  "repeats_per_frame": 5,
+  "decision_parity": 150,
+  "baseline_triple_median_ms": 43.2724,
+  "candidate_triple_median_ms": 14.7343,
+  "candidate_first_median_ms": 14.7306,
+  "candidate_two_cached_median_ms": 0.0041,
+  "limits": "Same local fixtures used in regression; no new independent samples. No Windows input, FPS, full foreground tick, v1.5.2 live timing or raid duration measured."
+}

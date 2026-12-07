@@ -2,7 +2,7 @@
 Never treat an OCR word alone as a button. No AI/model changes.
 """
 from __future__ import annotations
-import csv, hashlib, io, json, os, shutil, subprocess, threading, time
+import csv, hashlib, io, json, os, shutil, subprocess, threading, time, weakref
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -146,7 +146,27 @@ def _structural_title_anchor(frame):
 def title_anchor(frame):
     return _template_title_anchor(frame) or _structural_title_anchor(frame)
 
-def modal_present(frame):return title_anchor(frame) is not None
+# Only watchdog-owned immutable frames are shared. Cache identity, not pixel
+# similarity or elapsed time: a new capture always needs its own recognition.
+_modal_cache_lock = threading.Lock()
+_modal_cache = {}  # id -> (weak reference, bool); bounded, no image retention
+
+
+def modal_present(frame):
+    if not isinstance(frame, np.ndarray) or frame.flags.writeable:
+        return title_anchor(frame) is not None
+    key = id(frame)
+    with _modal_cache_lock:
+        saved = _modal_cache.get(key)
+        if saved is not None and saved[0]() is frame:
+            return saved[1]
+    # Never hold the cache lock during OpenCV, or block combat behind a scan.
+    result = title_anchor(frame) is not None
+    with _modal_cache_lock:
+        if len(_modal_cache) >= 8:
+            _modal_cache.pop(next(iter(_modal_cache)))
+        _modal_cache[key] = (weakref.ref(frame), result)
+    return result
 
 
 def _ocr_executable():

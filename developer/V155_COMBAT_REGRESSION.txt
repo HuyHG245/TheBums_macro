@@ -1,0 +1,8 @@
+v1.5.5 combat performance & pattern recovery, Python 3.13.5, OpenCV 4.13.0.
+40 test files, three disjoint alphabetical groups, each completed with exit code 0.
+Group 1 (1–14): 237 passed, 2 skipped in 23.23s.
+Group 2 (15–27): 201 passed, 4 skipped in 6.24s.
+Group 3 (28–40): 237 passed, 2 skipped in 20.64s.
+Total: 675 passed, 8 skipped, 0 failed; 50.11s summed pytest runtime.
+26 new tests. Earlier single-suite attempt timed out before summary; excluded from totals.
+Private screenshots were used locally, not distributed. No Windows gameplay or real input test.

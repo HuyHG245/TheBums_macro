@@ -1,0 +1,11 @@
+# v1.5.5 Attack Blood Awakening test candidate
+
+Source baseline: user-supplied v1.5.5 Combat Performance Pattern Recovery Test Candidate.
+Application/Windows version remains 1.5.5; source-only test candidate, not a published release.
+
+- Female Raid Blood Awakening and Outskirts Blood Awakening are locked at Start and mission dispatch; their identifiers, settings and historical guides are preserved. Reconnect test with START is also blocked for these selections.
+- Attack Blood: Flash Bang HUD instead of Acoustic Shells; verify human slot 3 anchor and Chaos ready; D-D, 1.3s adjustable gap, D-D, skill 2, 0.5s adjustable delay, A-A, skill 4; then two fresh positive cooldown frames following a successful Chaos tap before native Shift confirmation. Unknown/cutscene resets cooldown evidence. Existing native Shift, combat, skip, finish, chest, retry, input, loot and recovery routines retained. Native post-shift order remains 4 > 5 > 3 > 1 (Skill 1 lower-priority fallback).
+- Direction interpretation: Strafe Right means configured right key (default D), then Strafe Left means configured left key (default A). Default inter-dash delay copied from Fritz's existing 1.3s, not claimed as measured from video. Existing Attack Blood command overrides that cannot enforce the new gate are retained on disk but not executed; reset/Edit configs to use current native routine.
+- Templates cropped from supplied 119.6s recording (ready at 14s, cooldown at 25s). Full guide image from supplied image; old post-shift image unchanged. Slot 3 anchor is required for HUD verification. Other skill layout recommendations remain unchanged.
+- Offline targeted tests: 5 passed (three synthetic HUD scales, opening ordering including stale/preexisting cooldown, locked start). Video sampling (21 frames at 0, 12, 14, 15, 16, 17, 18, 20, 24, 25, 26, 27, 28, 29, 30, 32, 34, 40, 60, 100, 115 seconds): Flash Bang entry accepted at 14–16; Chaos ready at 14–24, cooldown at 25–40, unknown at remaining samples. Same-video checks are not independent validation.
+- Windows/Roblox playtest, real input latency, other graphics modes and multi-device behavior not established. No GitHub change, no EXE build. Existing regression fixtures omitted from source baseline; see regression status separately if available.

@@ -1,3 +1,10 @@
+THE BUMS MACRO v1.5.5 — COMBAT PERFORMANCE & PATTERN RECOVERY
+
+- Back up settings and macros; install into a fresh folder and disable automatic updates during the comparison.
+- Compare at least 10–20 combat-only runs per version with identical equipment, modifiers, FPS and reconnect settings; record median/mean raid duration and scan stage timings.
+- After repeated Female Raid cutscenes, verify Skill 3 before Skill 5 when ready. Heatwave still has priority. Unknown Skill 3 blocks Skill 5 until fresh evidence; report repeated stalls with Activity Log.
+- Verify actual reconnect behavior, including repeated disconnect, Home and VN popup. This is not a validated Windows release.
+
 THE BUMS MACRO v1.5.4 — CUMULATIVE RECONNECT STABILITY TEST CANDIDATE
 
 - This cumulative candidate supersedes v1.5.14 and is not the earlier v1.5.4 Studio-only checkpoint. Install manually into a fresh source directory; back up existing user data and turn automatic updates off for testing.

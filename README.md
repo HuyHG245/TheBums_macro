@@ -1,4 +1,16 @@
+<!-- TinyTask inline editor update (v1.5.5): Options, Timeline and Step Debugger are embedded in Custom Macro Editor; see developer/V155_TINYTASK_INLINE_UI.md. Runtime/recording parser unchanged. -->
+<!-- Recording compatibility test candidate (v1.5.5): see developer/V155_TINYTASK_PROFILE_COMPATIBILITY.md and guides/custom_macro_commands.txt. Known 20-byte format only; not universal binary compatibility. -->
 # The Bums Macro
+
+**v1.5.5 Attack Blood Meteoric Rain update:** Skill 4 before Shift now uses Meteoric Rain, with a slot-local cooldown gate and the actual in-raid Ready icon. The opening and After Shift priority are unchanged.
+
+**v1.5.5 Attack Blood Single Dash Route update (historical):** verified Raid entry, wait 3s, one native D-D, Flash Bang, verified Chaos cooldown, Shift. Both entry and optional Flash-to-Chaos waits are editable; priority remains 4 > 5 > 3.
+
+**v1.5.5 Attack Blood Combat Timing hotfix:** native Outskirts strafe input, bounded Chaos ACK scans, immediate verified Shift, and visual Skill 3 with priority 4 > 5 > 3.
+
+**v1.5.5 Raid Result Classification hotfix:** full `RAID COMPLETED` = Completed; full `RETREAT COMPLETED` or `RETREAT FAILED` = Failed. Unclear or conflicting results are Unknown, excluded from win rate. Raid result/loot/webhook accounting is deduplicated within a running session. Mission classification and native Retry input are retained. See `developer/V155_RAID_RESULT_HOTFIX.md`.
+
+**v1.5.5 Combat Performance & Pattern Recovery test candidate (December 4, 2026):** shared immutable-frame Universal Disconnect cache, freshness-gated reuse of passive negative observations during combat, and Female Raid post-cutscene Skill 3 priority recovery. Legacy checks, shared input, Heatwave lock, and other raid patterns retained. Offline validation only; live Windows combat timing and raid duration still require comparison. See `developer/V155_COMBAT_RECOVERY_HANDOVER.md`.
 
 **v1.5.4 cumulative reconnect stability candidate (December 3, 2026):** supersedes the development candidate v1.5.14 and includes the Female Raid CREATE recovery checkpoint. The selected Female detail heading and CREATE button are jointly verified; a visible list card alone no longer authorizes a rewind to a previously confirmed Female selection. Shared input, legacy detectors, adaptive navigation, Home/Game Page and VN popup recovery are retained. This is a renumbered cumulative build, not the earlier Advanced Macro Studio v1.5.4 archive. Manual installation is required when switching from a higher-numbered development candidate; disable automatic updates during testing. Windows end-to-end verification remains pending. See `developer/FEMALE_CREATE_RECOVERY_HANDOVER.md`.
 
@@ -29,7 +41,7 @@
 
 The Bums Macro is an independent keyboard/mouse automation application for Roblox: Attack on Titan Revolution. It is not affiliated with Roblox or the game. Use it in accordance with applicable game rules.
 
-> **Status:** v1.5.4 cumulative source test candidate (not a GitHub release); Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
+> **Status:** v1.5.5 combat performance & pattern recovery source test candidate (not a GitHub release); Windows end-to-end reconnect and EXE validation remain pending. P0/P2 gameplay was user-confirmed stable; this final cleanup still requires a Windows smoke/playtest. Reconnect, the updater and several beta features still require Windows/Roblox end-to-end verification. **Background Mode is In Development and cannot be enabled.** The default Standard Mode remains available.
 
 ## Unified Settings & Modifier Refinement — DEVELOPMENT TEST ONLY
 
@@ -305,3 +317,6 @@ The official one-file Windows EXE supports bounded download retries, in-session 
 - When a running macro loses foreground, Windows SetForegroundWindow is attempted at most twice per episode (two episodes per 30 seconds). A recovered keyboard action can continue; stale absolute coordinates are refused. Clicks require the actual cursor hit target to belong to Roblox. Persistent/unsafe input stops the run and sends the existing error webhook if enabled. No foreign popup is dismissed. Pause and Stop are respected; key-up cleanup remains unchanged. Rebind is allowed only during existing reconnect.
 - The input check reduces risk of commands being sent outside Roblox; it is not a guarantee against visual occlusion, focus races, or a game-side failure. Standard Windows input is not isolated window capture. If a popup obscures a needed game region, recognition may still fail. Use Windows Do Not Disturb and close notification-generating apps for overnight runs.
 - Offline tests use simulated window/focus APIs and HUD replay. Real Windows focus restoration and popup playback remain unverified. No change to Reward Analytics: the supplied multipart archive is incomplete (.004 only); Gold/Gem/EXP work remains pending.
+
+### v1.5.5 TinyTask Native Input & Playback Reliability test candidate
+See `developer/V155_TINYTASK_NATIVE_INPUT_RELIABILITY.md` for recording input changes, recovery settings and Windows test instructions. In Smart handoff, the recognized result-screen opening click block can fall back to one verified native Retry without shortening the recording's loading interval. Optional in-memory desktop/client scaling, progress checkpoint, verified missed-Shift recovery and timeout rejoin are configured inside the recording editor. Original `.rec` bytes are preserved.

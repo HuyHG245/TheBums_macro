@@ -65,6 +65,8 @@ def test_actual_recording_runtime_dispatch_if_available(monkeypatch):
         SetCursorPos=lambda x,y:events.append(('move',x,y)) or True,
         mouse_event=lambda flags,*a:events.append(('mouse',flags)))
     api=SimpleNamespace(resolve=lambda:(123,456),valid=lambda target:True,focused=lambda target:True,pointer_on_target=lambda target:True,u=u,backend=SimpleNamespace(geometry=lambda:dict(area)))
+    api.recording_input=lambda size:SimpleNamespace(move=u.SetCursorPos,key=lambda vk,scan,flags:u.keybd_event(vk,scan,flags,0),button=lambda flags:u.mouse_event(flags,0,0,0,0))
+    api.recording_pointer_at=lambda target,x,y:api.pointer_on_target(target)
     original=recording.playback
     def play(r,emit,check,release):
         def simulate(e):
@@ -74,7 +76,7 @@ def test_actual_recording_runtime_dispatch_if_available(monkeypatch):
     monkeypatch.setattr(recording,'playback',play)
     class End(Exception):pass
     def result(*a):return HIT
-    e=load(['recording_check_monitor','recording_runtime'],dict(recording=recording,IS_WIN=True,_background_run_enabled=False,_monitor={'left':0,'top':0,'width':1366,'height':768},_StandardFocusAPI=lambda:api,state=state,time=clock,_disconnect_template=None,log=logs.append,counters=lambda:(cnt,),push_stats=lambda:None,mission_timeout=lambda:120,tick=lambda **kw:None,grab_screen=lambda:None,recording_guarded_result=result,RETRY_CONFIRM_DELAY=.4,RetryFound=End))
+    e=load(['recording_check_monitor','recording_runtime'],dict(recording=recording,IS_WIN=True,_background_run_enabled=False,_monitor={'left':0,'top':0,'width':1366,'height':768},_StandardFocusAPI=lambda:api,state=state,time=clock,_disconnect_template=None,log=logs.append,show=lambda *a:None,counters=lambda:(cnt,),push_stats=lambda:None,mission_timeout=lambda:120,tick=lambda **kw:None,grab_screen=lambda:None,recording_guarded_result=result,RETRY_CONFIRM_DELAY=.4,RetryFound=End))
     meta={'recording':rec.encoded(),'recording_resolution':'1366x768','type':'raid','native_profile':'female','recording_start':'result'}
     with pytest.raises(End):e['recording_runtime'](meta)
     expected=[];flags={'left':(2,4),'right':(8,16),'middle':(32,64)}

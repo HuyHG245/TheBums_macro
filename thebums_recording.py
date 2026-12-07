@@ -17,12 +17,77 @@ RECORD = struct.Struct('<5I')
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MS = 3600000
 KEY_MSG = {0x100,0x101,0x104,0x105}
-MOUSE_MSG = {0x200,0x201,0x202,0x204,0x205,0x207,0x208}
-BUTTONS = {0x201:('left',True),0x202:('left',False),0x204:('right',True),0x205:('right',False),0x207:('middle',True),0x208:('middle',False)}
-# Limited to documented VK values; unsupported encodings fail closed.
-VKS = set(range(0x30,0x3a)) | set(range(0x41,0x5b)) | set(range(0x70,0x7c)) | {8,9,13,16,17,18,27,32,0xa0,0xa1,0xa2,0xa4}
+MOUSE_MSG = set(range(0x200,0x20a))
+BUTTONS = {0x201:('left',True),0x202:('left',False),0x204:('right',True),0x205:('right',False),0x207:('middle',True),0x208:('middle',False),0x203:('left',True),0x206:('right',True),0x209:('middle',True)}
+# Documented ordinary keyboard VKs, including navigation, numpad and OEM punctuation.
+# No speculative wheel/relative mouse, Unicode packet or vendor-specific encoding.
+VKS = (set(range(0x30,0x3a)) | set(range(0x41,0x5b)) | set(range(0x60,0x70)) |
+       set(range(0x70,0x88)) | set(range(0x21,0x29)) | set(range(0xa0,0xa6)) |
+       set(range(0xba,0xc1)) | set(range(0xdb,0xe0)) |
+       {8,9,12,13,16,17,18,19,20,27,32,44,45,46,0x90,0x91,0xe2})
+EXTENDED_VKS = {0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x2d,0x2e,0x6f,0xa3,0xa5,0x90,0x2c}
+
+
+def key_flags(vk, down):
+    return (1 if vk in EXTENDED_VKS else 0) | (0 if down else 2)
 
 class RecordingError(ValueError): pass
+
+class RecordingFocusLost(RuntimeError): pass
+
+
+class HeatwaveWatch:
+    """Recording-only, positive visual ACK -> lock -> fresh Ready dwell."""
+    def __init__(self, lock=40., grace=2.):
+        self.lock=float(lock); self.grace=float(grace)
+        self.unlock=0.; self.ready_since=None; self.frames=0
+        self.last=None; self.last_cast=None; self.form=False; self.sequence=[]
+        self.pending=None; self.dark_frames=0; self.ack_count=0
+        self.initial_dark=0
+
+    def note_skill(self, slot, now):
+        self.sequence.append((slot, now))
+        if slot == '4' and now>=self.unlock and self.pending is None:
+            self.last_cast=now; self.pending=now
+            self.dark_frames=0; self.ready_since=None; self.frames=0
+
+    def observe(self, now, hud, heat):
+        if self.last is not None and now<=self.last:return False
+        if self.last_cast is not None and now<=self.last_cast:return False
+        gap=self.last is not None and now-self.last>2.0
+        self.last=now; self.form=bool(hud)
+        if self.pending is not None:
+            if hud and heat is False and not gap:
+                self.dark_frames+=1
+                if self.dark_frames>=2:
+                    self.unlock=now+self.lock;self.pending=None;self.ack_count+=1
+            else:self.dark_frames=0
+            # A failed recorded cast does not lock Heatwave for 40s. Wait for
+            # fresh Ready rather than treating an input attempt as activation.
+            if self.pending is not None and now-self.pending>=max(2.,self.grace):
+                if hud and heat is True:self.pending=None
+            if self.pending is not None:
+                self.ready_since=None;self.frames=0;return False
+        # If playback first sees an already-cooling Colossal icon, protect
+        # against the intermediate Ready phase even without a recorded cast ACK.
+        if self.ack_count==0 and self.last_cast is None and self.unlock==0.:
+            self.initial_dark=self.initial_dark+1 if hud and heat is False and not gap else 0
+            if self.initial_dark>=2:self.unlock=now+self.lock
+        if not hud or heat is not True or gap or now<self.unlock:
+            self.ready_since=None; self.frames=0
+            return False
+        if self.ready_since is None:self.ready_since=now
+        self.frames+=1
+        return self.frames>=2 and now-self.ready_since>=self.grace
+
+    def ready(self, now):
+        return (self.pending is None and self.form and self.last is not None and 0<=now-self.last<=1.5
+                and self.ready_since is not None and self.frames>=2
+                and self.last-self.ready_since>=self.grace and now>=self.unlock)
+
+    def reset_evidence(self):
+        self.form=False;self.last=None;self.ready_since=None;self.frames=0;self.dark_frames=0;self.initial_dark=0
+
 
 @dataclass(frozen=True)
 class Event:
@@ -104,12 +169,45 @@ def metadata(meta,program):
     if any(e.low>=size[0] or e.high>=size[1] for e in rec.events if e.message in MOUSE_MSG):
         raise RecordingError('Recorded mouse position outside source resolution')
     start=meta.get('recording_start','result'); mode=meta.get('recording_mode','original')
-    if start not in ('result','cutscene','hud'):raise RecordingError('Unknown recording start point')
+    if start not in ('result','cutscene','hud','manual'):raise RecordingError('Unknown recording start point')
     if mode not in ('original','hybrid'):raise RecordingError('Unknown recording playback mode')
     if meta.get('recording_chest','off') not in ('off','finish','free'):raise RecordingError('Unknown recording chest policy')
     if meta.get('recording_reconnect','off') not in ('on','off'):raise RecordingError('Unknown recording reconnect policy')
-    if meta.get('type')!='raid' or meta.get('native_profile')!='female':
-        raise RecordingError('Recording runtime currently supports Female Raid only')
+    kind=meta.get('type','mission'); profile=meta.get('native_profile','legacy')
+    if kind not in ('raid','mission') or profile not in ('legacy','female','attack','mission'):
+        raise RecordingError('Invalid recording type or native profile')
+    if profile!='legacy' and (kind=='raid')!=(profile in ('female','attack')):
+        raise RecordingError('Recording profile must agree with macro type')
+    if start=='manual':
+        if mode!='original' or meta.get('recording_reconnect','off')!='off' or meta.get('recording_chest','off')!='off':
+            raise RecordingError('Manual playback requires Original mode, Chest and Reconnect off')
+    elif profile=='legacy':
+        raise RecordingError('Choose a native profile or Manual start for arbitrary recordings')
+    rescue=meta.get('recording_rescue','off')
+    if rescue not in ('off','attack_shift'):
+        raise RecordingError('Unknown recording combat fallback')
+    if rescue=='attack_shift' and (kind!='raid' or profile!='attack' or start=='manual'):
+        raise RecordingError('Combat fallback requires Attack Raid and a visual start trigger')
+    if kind=='mission' and (start=='cutscene' or meta.get('recording_chest','off')!='off'):
+        raise RecordingError('Mission recordings use Result/HUD/Manual start without Raid chest handling')
+    scale=meta.get('recording_scale','exact')
+    if scale not in ('exact','desktop','client'):raise RecordingError('Unknown recording scaling mode')
+    if scale=='client':client_rect(meta.get('recording_client',''),size)
+    if meta.get('recording_timeout_rejoin','off') not in ('on','off'):raise RecordingError('Invalid timeout recovery option')
+    if meta.get('recording_timeout_rejoin')=='on' and (start=='manual' or meta.get('recording_reconnect')!='on' or rescue!='attack_shift'):raise RecordingError('Timeout rejoin requires automatic reconnect and visual start')
+    allow_shift=meta.get('recording_allow_shift','off')
+    if allow_shift not in ('on','off') or (allow_shift=='on' and rescue!='attack_shift'):raise RecordingError('Missed Shift recovery requires Attack combat fallback')
+    try:checkpoint=float(meta.get('recording_recovery_after','0'))
+    except (TypeError,ValueError) as exc:raise RecordingError('Expected raid finish must be seconds') from exc
+    if not math.isfinite(checkpoint) or not 0<=checkpoint<=3600:raise RecordingError('Expected raid finish must be 0–3600 seconds')
+    if checkpoint and (rescue!='attack_shift' or mode!='hybrid'):raise RecordingError('Progress checkpoint requires Smart handoff and Attack fallback')
+    monitor=meta.get('recording_heatwatch','off')
+    if monitor not in ('on','off') or (monitor=='on' and (mode!='hybrid' or profile!='attack' or kind!='raid' or start=='manual')):
+        raise RecordingError('Heatwave watchdog requires Attack Raid and Smart handoff')
+    try: lock=float(meta.get('recording_heatlock','40')); grace=float(meta.get('recording_heatgrace','2'))
+    except (ValueError,TypeError):raise RecordingError('Heatwave lock/grace must be seconds')
+    if not math.isfinite(lock) or not 1<=lock<=180 or not math.isfinite(grace) or not .5<=grace<=15:
+        raise RecordingError('Heatwave lock: 1–180s; Ready grace: 0.5–15s')
     return rec,size,start,mode
 
 
@@ -124,7 +222,11 @@ def playback(rec,emit,check,release,*,clock=time.monotonic,sleep=time.sleep,max_
         for e in rec.events:
             deadline=started+e.elapsed_ms/1000.
             while True:
-                if check() is False:return sent,worst,True
+                decision=check()
+                if decision is False:return sent,worst,True
+                # Explicit, measured recovery pause, never a silent catch-up burst.
+                if type(decision) is float and decision>0:
+                    started+=decision;deadline+=decision
                 remaining=deadline-clock()
                 if remaining<=0:break
                 sleep(min(.01,remaining))
@@ -202,3 +304,47 @@ def editable_rows(rec):
         rows.append((e.message,e.low,e.high,e.elapsed_ms-previous,e.hwnd))
         previous=e.elapsed_ms
     return rows
+
+
+def retry_prefix(rec):
+    """Recognize only a balanced initial mouse-click block + long loading gap.
+    Return the number of prefix events; no guessing for other layouts.
+    """
+    held=set();clicked=False
+    for i,e in enumerate(rec.events):
+        if e.message in KEY_MSG:
+            return i if i and clicked and not held and e.elapsed_ms-rec.events[i-1].elapsed_ms>=1000 else None
+        if e.message in BUTTONS:
+            button,down=BUTTONS[e.message]
+            if down:held.add(button)
+            else:
+                held.discard(button)
+                if button=='left':clicked=True
+    return None
+
+
+def client_rect(value, size):
+    try:x,y,w,h=map(int,value.split(','))
+    except (AttributeError,ValueError) as exc:raise RecordingError('Source client must be left,top,width,height') from exc
+    if min(x,y)<0 or w<1 or h<1 or x+w>size[0] or y+h>size[1]:raise RecordingError('Source client outside recording desktop')
+    return x,y,w,h
+
+
+def adapt(rec,source,target,mode='exact',source_client='',target_client=None):
+    """In-memory derivative, never changes stored recording or timestamps."""
+    if mode=='exact':
+        if source!=target:raise RecordingError('Desktop resolution differs; select Auto scale or convert a copy')
+        return rec
+    if mode=='desktop':return convert(rec,source,target)
+    if mode!='client':raise RecordingError('Unknown recording scaling mode')
+    sx,sy,sw,sh=client_rect(source_client,source)
+    tx,ty,tw,th=target_client
+    if min(tx,ty)<0 or tw<1 or th<1 or tx+tw>target[0] or ty+th>target[1]:raise RecordingError('Target client outside primary monitor')
+    out=[]
+    for e in rec.events:
+        x,y=e.low,e.high
+        if e.message in MOUSE_MSG:
+            if not (sx<=x<sx+sw and sy<=y<sy+sh):raise RecordingError('Recorded mouse position outside declared source client')
+            x=tx+round((x-sx)*(tw-1)/max(1,sw-1));y=ty+round((y-sy)*(th-1)/max(1,sh-1))
+        out.append(RECORD.pack(e.message,x,y,e.timestamp,e.hwnd))
+    return parse(b''.join(out))

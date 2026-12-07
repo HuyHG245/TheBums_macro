@@ -16,3 +16,6 @@ Before replacing or renaming an existing macro, keep a local snapshot in Documen
 
 ## Compatibility
 Existing .tbmacro syntax, built-in game actions and recording formats remain unchanged. Developer logs keep technical vocabulary; normal status text uses descriptive names. A saved screenshot is not a live detection preview. Visual editing currently supports top-level actions and complete nested blocks; there is no drag-and-drop node graph yet.
+
+### TinyTask inline workspace
+Import TinyTask (.rec) opens Options inside the current Custom Macro Editor. Set resolution, profile, start marker, mode, reconnect and chest policy; Apply / Validate or Save. Timeline and Step debugger run in the same editor. Timeline edits an export copy, never the original playback; reimport a saved copy to use it. Manual profile disables native controls; Mission disables raid chest and cutscene. File dialogs and ordinary confirmation prompts remain separate.

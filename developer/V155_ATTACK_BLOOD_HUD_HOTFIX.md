@@ -1,0 +1,10 @@
+# Attack Blood v1.5.5 HUD anchor / priority hotfix
+
+Supersedes the prior Attack Blood test candidate; application version unchanged.
+- Reproduced user screenshot failure: Flash Bang match 0.9832, Chaos 0.9781, Shift 0.9870, old slot 3 template 0.7813 (threshold 0.83).
+- Reuse Female BuffHUD geometry (Shift and stable key labels; half-resolution grayscale coarse search and full-color confirmation). Slot 3 skill icon no longer required. Flash Bang and Chaos readiness still required at entry. Two fresh verified Chaos cooldown frames after cast remain required before Shift. Existing layout image retained as a reference.
+- Continuous scan for Attack Blood entry, opener, Shift and combat; reuse Skip and Retry screening with exact verification and fallback. Native chest Finish check retained on positive screening, HUD loss, or periodic full scan. No fixed post-Retry hands-off delay; old HUD guard remains until observed absence/Skip or timeout. Native input bindings, chest choices, dash gaps, watchdogs and recovery retained. No AI/model changes.
+- Attack Blood scheduler priority 4 > 5 > 3 only. Skill 1 timer, key and fallback disabled in this mode; Fritz and Female unchanged. Female/Outskirts Blood remain locked.
+- Offline benchmark (same screenshot; 10 cold runs, 30 warm runs; detector only, not Windows end-to-end): old median 366.66 ms and 0/10 accepted; new median 3.46 ms and 10/10 accepted; warm median 2.20 ms. Original 119.6s video sampled at 2s intervals plus 23–27s at 0.1s intervals, positive Chaos cooldown observations at 24.3 and 24.9–25.6s. Not independent accuracy validation.
+- Local regression with private cropped HUD overlay: 23 failed, 638 passed, 33 skipped in 29.96s. Baseline 23 failed, 632 passed, 33 skipped; exact failing test IDs match (missing historical fixtures). 11 Attack Blood tests passed; includes alternate skill 3, removed HUD, scaled screenshot and real video cooldown. Private HUD overlay not in source distribution; its five fixture-dependent tests skip without overlay. No full screenshots or videos packaged.
+- Windows live gameplay and actual input/scan latency not established. No GitHub or EXE release.

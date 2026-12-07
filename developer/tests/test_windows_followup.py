@@ -115,13 +115,14 @@ def test_notification_uses_verified_image_without_new_capture():
         def __init__(self,target,daemon):self.target=target
         def start(self):self.target()
     env=dict(webhook_url=lambda:'enabled',settings={'webhook':{'notify_mission':True},'family':'Female Raid'},
-             mission_embed=lambda *args:{'fields':[]},_grid_review=None,state={},cv2=cv2,
+             mission_embed=lambda *args:{'fields':[]},_grid_review=None,state={'grid_mission':1},cv2=cv2,raid_counting=lambda:True,
              post_webhook=lambda *args,**kw:(sent.append(kw) or (True,'')),
              threading=SimpleNamespace(Thread=Thread),log=lambda _:None)
     exec(compile(ast.Module(body=[node],type_ignores=[]),'main.py','exec'),env)
     frame=np.full((50,80,3),127,np.uint8)
     env['notify_mission_async'](None,{},1,shot=frame)
     assert np.array_equal(cv2.imdecode(np.frombuffer(sent[0]['png'],np.uint8),cv2.IMREAD_COLOR),frame)
+    env['state']['grid_mission']=2  # a new raid may send a new report
     env['notify_mission_async'](None,{},1)
     assert sent[1]['png'] is None
 

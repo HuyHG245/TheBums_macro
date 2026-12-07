@@ -1,0 +1,7 @@
+Environment: Python 3.13.5, OpenCV 4.13.0; Linux offline, no Roblox input.
+Baseline (exact Before Shift Layout Update ZIP): 636 passed, 23 failed, 38 skipped.
+Candidate: 664 passed, 23 failed, 38 skipped (33.94s).
+Exact failed test ID comparison: no added failures, no removed failures. The 23 baseline failures concern missing private screenshot fixtures.
+New Raid result tests: 28/28 passed. Real retreat screenshot classified failed (score 0.9748138); supplied victory and retreat headings placed in synthetic frames at 7 scales each. Suffix-only, legacy mission titles, blank, conflicting titles and missing assets abstain. Fast/normal scan, dedup, custom script, journal, loot, webhook and analytics exercised offline.
+Existing webhook attachment test harness updated to supply raid_counting and use a distinct raid ID for its second report, retaining both image/no-image assertions. Full suite then rerun.
+Windows playtest, full live victory screenshot, cross-session result dedup, and live Discord delivery not established. No claim of universal detector accuracy.

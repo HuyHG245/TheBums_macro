@@ -44,7 +44,8 @@ class BloodSkillScheduler:
                  seismic_retry_interval=None, nonblocking=False, female_strict=False,
                  female_ready_watchdog=0., female_visual_three=False, female_heat_lock=0., female_fast_visual=False,
                  female_heat_priority=False, female_repeat_ack_frames=1,
-                 female_ack_ready_gap=1., female_ack_window=None):
+                 female_ack_ready_gap=1., female_ack_window=None, enable_skill1=True, visual_three=False):
+        self.visual_three = bool(visual_three)
         self.female_heat_priority = bool(female_heat_priority)
         self.female_repeat_ack_frames = max(1, int(female_repeat_ack_frames))
         self.female_ack_ready_gap = float(female_ack_ready_gap)
@@ -62,13 +63,17 @@ class BloodSkillScheduler:
         self.female_ready_since = None
         self.female_ready_frames = 0
         self.female_watchdog_attempts = 0
-        self.intervals = {slot: float(intervals[slot]) for slot in (('5', '3') if self.female_strict else ('5', '3', '1'))}
+        self.intervals = {slot: float(intervals[slot]) for slot in (('5', '3') if self.female_strict or not enable_skill1 else ('5', '3', '1'))}
+        self.priority = ('4', '5', '3', '1') if enable_skill1 else ('4', '5', '3')
         if self.female_strict:
             self.priority = ('4', '3', '5')
         self.female_retry_safe = True
         self.female_last_observation = None
         self.female_press_at = None
         self.female_five_streak = 0
+        self.post_cutscene_pending = False
+        self.post_cutscene_dark_frames = 0
+        self.post_cutscene_observed_at = None
         self.ready_at = dict.fromkeys(self.intervals, now)
         self.stable_for = float(stable_for)
         self.min_frames = int(min_frames)
@@ -108,6 +113,32 @@ class BloodSkillScheduler:
         self.last_heat_at = None
         self.interrupted_heat_phase = None
         self.max_observation_gap = max(2.0, 3 * self.stable_for)
+
+    def mark_cutscene(self):
+        """Female-only resume barrier; preserve confirmed Heatwave and timers."""
+        if self.female_strict and self.female_heat_lock > 0:
+            self.post_cutscene_pending = True
+            self.post_cutscene_dark_frames = 0
+            self.post_cutscene_observed_at = None
+
+    def _post_cutscene_observe(self, now, hud, skill3, observed_at):
+        if not self.post_cutscene_pending:
+            return
+        stamp = now if observed_at is None else observed_at
+        previous = self.post_cutscene_observed_at
+        if not hud or not 0 <= now-stamp <= .5 or skill3 is not False:
+            self.post_cutscene_dark_frames = 0
+            self.post_cutscene_observed_at = None
+            return
+        if previous is not None and stamp <= previous:
+            return
+        if previous is None or stamp-previous > 1.0:
+            self.post_cutscene_dark_frames = 0
+        self.post_cutscene_observed_at = stamp
+        self.post_cutscene_dark_frames += 1
+        if self.post_cutscene_dark_frames >= 2:
+            self.post_cutscene_pending = False
+            self.last_event = 'Female Raid: post-cutscene Skill 3 cooldown verified; Skill 5 permitted'
 
     def interrupt_heat(self):
         if self.stage != 'activation_pending' or self.attempted or self.interrupted_heat_phase is not None:
@@ -220,7 +251,7 @@ class BloodSkillScheduler:
                 # when a slow capture loop is longer than the retry interval.
                 yield_retry = (self.nonblocking and self.heat_attempts >= 2
                                and self.last_slot in ('4', '5')
-                               and any(now >= self.ready_at[k] for k in ('3', '1')))
+                               and any(now >= self.ready_at[k] for k in ('3', '1') if k in self.ready_at))
                 if (heatwave and self.heat.value and now >= self.retry_at
                         and now >= self.next_action and not yield_retry
                         and not self.require_fresh_heat):
@@ -262,12 +293,12 @@ class BloodSkillScheduler:
             if seismic:
                 yield_retry = (self.nonblocking and self.seismic_attempts >= 2
                                and self.last_slot in ('4', '5')
-                               and any(now >= self.ready_at[k] for k in ('3', '1')))
+                               and any(now >= self.ready_at[k] for k in ('3', '1') if k in self.ready_at))
                 if (not yield_retry and self.seismic.value and self.seismic.frames >= self.min_frames
                         and now - self.seismic.since >= self.seismic_stable_for
                         and now >= self.seismic_retry_at):
                     return '5'
-                if not self.nonblocking and self.seismic_attempts < 2:
+                if not self.nonblocking and self.seismic_attempts < 2 and not (self.visual_three and now < self.seismic_retry_at):
                     return None
             if (not self.nonblocking and not seismic and self.seismic_pending and self.seismic_sent_at is not None
                     and now - self.seismic_sent_at < max(.25 if self.seismic_retry_interval < self.retry_interval else .5, 2*self.seismic_stable_for)):
@@ -275,7 +306,7 @@ class BloodSkillScheduler:
         elif now >= self.ready_at['5']:
             return '5'
         for slot in ('3', '1'):
-            if now >= self.ready_at[slot]:
+            if slot in self.priority and now >= self.ready_at[slot] and (slot != '3' or not self.visual_three or skill3 is True):
                 return slot
         return None
 
@@ -361,6 +392,7 @@ class BloodSkillScheduler:
         at least one second. Never start a lock without a confirmed ACK.
         """
         self.observe_female_heat_ack(now, hud=hud, heatwave=heatwave, observed_at=observed_at)
+        self._post_cutscene_observe(now, hud, skill3, observed_at)
         if not hud:
             self.female_five_streak = 0
             return None
@@ -401,8 +433,10 @@ class BloodSkillScheduler:
             return '4'
         # Female Raid: Skill 3 wins whenever both lower skills are eligible.
         if three_ready:
+            if self.post_cutscene_pending and observed_at is not None and not 0 <= now-observed_at <= .5:
+                return None
             return '3'
-        if five_ready:
+        if five_ready and not self.post_cutscene_pending:
             return '5'
         return None
 
@@ -539,6 +573,9 @@ class BloodSkillScheduler:
             self.female_five_streak += 1
             self.seismic_retry_at = now + .75
         else:
+            self.post_cutscene_pending = False
+            self.post_cutscene_dark_frames = 0
+            self.post_cutscene_observed_at = None
             self.female_five_streak = 0
             self.ready_at['3'] = now + (.75 if self.female_visual_three else self.intervals['3'])
 
@@ -546,6 +583,8 @@ class BloodSkillScheduler:
         """Record a sent key only; never advance Heatwave cooldown here."""
         if self.female_strict:
             return self._sent_female(slot, now)
+        if slot not in self.priority:
+            raise ValueError("Skill disabled for this scheduler")
         self.next_action = now + self.action_gap
         self.last_slot = slot
         if slot == '4':
@@ -553,7 +592,7 @@ class BloodSkillScheduler:
             self.heat_attempts += 1
             self.retry_at = now + (self.retry_interval if self.heat_attempts < 2 else max(1.5, self.retry_interval))
         else:
-            self.ready_at[slot] = now + self.intervals[slot]
+            self.ready_at[slot] = now + (.75 if slot == '3' and self.visual_three else self.intervals[slot])
             if slot == '5' and self.seismic_visual:
                 self.seismic_pending = True
                 self.seismic_sent_at = now

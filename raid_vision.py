@@ -328,7 +328,7 @@ class ColossalHUD:
             return None
         return False
 
-    def observe_skills(self, frame):
+    def observe_skills(self, frame, *, strict_heat=True):
         """Female combat: reuse slot patches for form validation and readiness.
 
         Same form criteria, thresholds and geometry fallback as observe().
@@ -352,6 +352,88 @@ class ColossalHUD:
                 return False,None,None,None
             obs = patches(geom)
         x,y,s=geom
-        return (True,self.female_heat_state(obs[0],obs[2]),
+        return (True,self.female_heat_state(obs[0],obs[2]) if strict_heat else self.patch_state('heat_ready',obs[2]),
                 self.state(frame,'seismic_local',x+253*s,y,s),
                 self.patch_state('form3',obs[1]))
+
+
+class AttackBloodSkipScanner:
+    """Reuse only preprocessing for Attack Blood Skip, never a prior decision.
+
+    Same scale order, coarse peaks, native BGR thresholds and coordinates as
+    locate_raid_fast. Thread-local scope prevents a different capture or an
+    override reload from reusing pixels or prepared templates incorrectly.
+    """
+    scales = (1., .85, 1.15, .70, 1.30, .55, 1.50)
+
+    def __init__(self):
+        from threading import local
+        self._local = local()
+
+    @staticmethod
+    def _prepare(frame):
+        h, w = frame.shape[:2]
+        x, y = int(w*.65), int(h*.68)
+        area = frame[y:, x:]
+        if min(area.shape[:2]) < 2:
+            return None
+        small = cv2.resize(cv2.cvtColor(area, cv2.COLOR_BGR2GRAY), None,
+                           fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+        return x, y, area, small
+
+    def begin(self, frame):
+        self._local.frame = frame
+        self._local.roi = self._prepare(frame)
+
+    def end(self):
+        self._local.frame = None
+        self._local.roi = None
+
+    def _templates(self, templates):
+        refs = tuple(templates.values())
+        key = tuple(id(t) for t in refs)
+        cache = getattr(self._local, 'cache', None)
+        if cache is None:
+            self._local.cache = cache = {}
+        if key not in cache:
+            if len(cache) >= 8:
+                cache.clear()
+            prepared = []
+            for template in refs:
+                for scale in self.scales:
+                    tpl = template if scale == 1 else cv2.resize(template, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+                    coarse = cv2.resize(cv2.cvtColor(tpl, cv2.COLOR_BGR2GRAY), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+                    prepared.append((tpl, coarse, min(coarse.shape[:2]) < 4 or float(coarse.std()) < 3))
+            # Retain references so array IDs cannot be recycled while cached.
+            cache[key] = refs, prepared
+        return cache[key][1]
+
+    def match(self, frame, templates, minimum):
+        if not templates:
+            return None
+        roi = (self._local.roi if getattr(self._local, 'frame', None) is frame else self._prepare(frame))
+        if roi is None:
+            return None
+        x, y, area, small = roi
+        for tpl, coarse, flat in self._templates(templates):
+            th, tw = tpl.shape[:2]
+            if th > area.shape[0] or tw > area.shape[1] or coarse.shape[0] > small.shape[0] or coarse.shape[1] > small.shape[1]:
+                continue
+            if flat:
+                _, score, _, pos = cv2.minMaxLoc(cv2.matchTemplate(area, tpl, cv2.TM_CCOEFF_NORMED))
+                if score >= minimum:
+                    return x+pos[0]+tw//2, y+pos[1]+th//2, score, tw, th
+                continue
+            result = cv2.matchTemplate(small, coarse, cv2.TM_CCOEFF_NORMED)
+            for _ in range(2):
+                _, score, _, (cx, cy) = cv2.minMaxLoc(result)
+                if score < .50:
+                    break
+                x0, y0 = max(0, cx*2-6), max(0, cy*2-6)
+                local = area[y0:min(area.shape[0], cy*2+th+7), x0:min(area.shape[1], cx*2+tw+7)]
+                if local.shape[0] >= th and local.shape[1] >= tw:
+                    _, score, _, (dx, dy) = cv2.minMaxLoc(cv2.matchTemplate(local, tpl, cv2.TM_CCOEFF_NORMED))
+                    if score >= minimum:
+                        return x+x0+dx+tw//2, y+y0+dy+th//2, score, tw, th
+                result[max(0,cy-6):cy+7,max(0,cx-6):cx+7] = -1.
+        return None

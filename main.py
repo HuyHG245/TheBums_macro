@@ -29,6 +29,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
 
 import cv2
+from thebums_raid_result import RaidResultDetector, FILES as RAID_RESULT_FILES, THRESHOLD as RAID_RESULT_THRESHOLD
 import mss
 import numpy as np
 import thebums_reconnect as image_rc
@@ -203,7 +204,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.5.4"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.5.5"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -454,7 +455,10 @@ FAMILY_LABELS[ATTACK_BLOOD_KEY] = "Attack Titan Raid Blood Awakening"
 FAMILY_LABELS[OUTSKIRTS_FRITZ_KEY] = "Outskirts Fritz"
 FAMILY_LABELS["__custom_macro__"] = "Custom Macro Guide"
 ATTACK_DISPLAY_NAME = FAMILY_LABELS[ATTACK_FRITZ_KEY]
-FAMILY_TAGS = {}   # entry -> tag text in the dropdown ("WIP" yellow, "Beta" blue), e.g. {"Universal": "Beta"}
+LOCKED_BLOOD_FAMILIES = frozenset(("Blood Awakening", "Female Raid"))
+FAMILY_LABELS["Blood Awakening"] = "Outskirts Blood Awakening (Locked Until Update)"
+FAMILY_LABELS["Female Raid"] = "Female Raid Blood Awakening (Locked Until Update)"
+FAMILY_TAGS = {f: "Locked" for f in LOCKED_BLOOD_FAMILIES}   # entry -> tag text in the dropdown ("WIP" yellow, "Beta" blue), e.g. {"Universal": "Beta"}
 # icon next to each entry: (letter, badge colour, letter colour)
 FAMILY_BADGES = {
     "Shiki":           ("S", "#3b82f6", "#ffffff"),   # blue S
@@ -474,6 +478,7 @@ RAID_FINISH_FILE = "finish_button.png"   # the finish button
 RAID_HEATWAVE_FILE = "heatwave.png"      # seen after the Nth skip -> ability 1 is spammed
 RAID_HEATWAVE_THRESHOLD = 0.80
 ATTACK_START_FILE = "acoustic_shells.png"  # Attack Titan only: Skill 2 acoustic icon
+ATTACK_BLOOD_START_FILE = "flash_bang.png"
 ATTACK_START_THRESHOLD = 0.78
 ATTACK_FINISH_FILE = "finish.png"
 ATTACK_FINISH_THRESHOLD = 0.80
@@ -795,6 +800,12 @@ CONFIG_FIELDS["Female Raid"].insert(0, _f("buff_before_shift", "Buff before Shif
     "Opening", "Optional Black Flare (1) -> confirmed cooldown -> Founder's Order (2) -> confirmed cooldown -> Shift (5)."))
 CONFIG_FIELDS['Female Raid'].insert(1,_f('opening_right_turn','Opening right turn','pix',0,0,2000,'Opening',
     'Optional relative mouse units before skills; calibrate 90 degrees on your own sensitivity. Zero preserves original opening.'))
+# Attack Blood opening settings stay separate from Fritz and Female.
+CONFIG_FIELDS[ATTACK_BLOOD_KEY] = [f for f in CONFIG_FIELDS[ATTACK_BLOOD_KEY] if f[0] != "skill1_interval"]
+CONFIG_FIELDS[ATTACK_BLOOD_KEY] += [
+    _f("raid_entry_wait", "Wait after Raid detected", "sec", 3.0, 0, 30, "Before Shift", "Pause after verified Flash Bang HUD before one native Right Dash (D-D)."),
+    _f("flash_to_chaos_delay", "Wait after Flash Bang", "sec", 0.0, 0, 5, "Before Shift", "Optional pause before Meteoric Rain. Zero proceeds immediately to visual Meteoric Rain readiness."),
+]
 # Female: Skill 1 disabled; Skills 3/5 use visual readiness, not fixed timers.
 # Female Heatwave: verified cooldown -> 40s monotonic lock -> visual Ready retry.
 CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.items()}
@@ -802,7 +813,7 @@ CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.
 CONFIG_HIDDEN = {"Blood Awakening": ("strafe_left_time", "strafe_gap"),
                  "Female Raid": ("chest1", "chest2", "skill3_interval"),
                  "Attack Titan Raid": ("chest1", "chest2"),
-                 ATTACK_BLOOD_KEY: ("chest1", "chest2")}
+                 ATTACK_BLOOD_KEY: ("chest1", "chest2", "skill3_interval")}
 CONFIG_BADGES = dict(FAMILY_BADGES, Movement=("M", "#a78bfa", "#1a1033"))   # purple M
 CONFIG_INFO = {
     "Movement": "Used by every config: the wait after ability 2, the dashing and the strafe.",
@@ -812,7 +823,7 @@ CONFIG_INFO = {
     "Blood Awakening": "Used while the Blood Awakening abilities are selected.",
     "Female Raid": "Black Flare -> immediate Shift, or optional Buff before Shift (Black Flare / Founder's Order). Chest locations: Settings > Macros.",
     "Attack Titan Raid": "Attack Titan Raid Fritz (Not Recommended). Colossal chest spots are set in Settings > Macros.",
-    ATTACK_BLOOD_KEY: "Acoustic Shells (Skill 2), wait 1.5 seconds, Shift (Skill 5), and Colossal combat.",
+    ATTACK_BLOOD_KEY: "Wait 3s after Raid detection, one Right Dash, Flash Bang (2), verified Meteoric Rain cooldown (4), Shift (5), then Colossal combat.",
 }
 
 
@@ -1167,7 +1178,7 @@ STEP_NAMES = ["Ability 2", "Dashing", "Strafe", "Ability 3",
               "Buying time", "Ability 4", "Shift", "Shifted 4", "Ability 5"]
 
 ATTACK_STEP_NAMES = ["Right Dashes", "Fritz opening skills", "Fritz positioning", "Colossal Shift", "Opening chests", "Clicking retry"]
-ATTACK_BLOOD_STEP_NAMES = ["Acoustic Shells", "Wait 1.5 s", "Colossal Shift", "Colossal combat", "Opening chests", "Clicking retry"]
+ATTACK_BLOOD_STEP_NAMES = ["Entry wait / Right Dash / Flash Bang", "Meteoric Rain cooldown", "Colossal Shift", "Colossal combat", "Opening chests", "Clicking retry"]
 
 RAID_STEP_NAMES = ["Acoustic Shells", "Ready to Shift", "Colossal Shift", "Colossal combat",
                    "Opening chests", "Clicking retry"]
@@ -1733,7 +1744,7 @@ CUSTOM_PREFIX = "custom:"          # settings["family"] of a custom macro = "cus
 CUSTOM_STEP_NAMES = ["Running macro", "Waiting for retry"]
 CUSTOM_BADGE_COLORS = (("#14b8a6", "#04201d"), ("#a855f7", "#ffffff"), ("#f97316", "#1c0a00"),
                        ("#ec4899", "#ffffff"), ("#22c55e", "#052e12"), ("#0ea5e9", "#021824"))
-MACRO_HEADER_RE = re.compile(r"^(name|author|description|version|type|native_profile|native_skip|recording|recording_resolution|recording_start|recording_mode|recording_chest|recording_reconnect)\s*:\s*(.*)$", re.I)
+MACRO_HEADER_RE = re.compile(r"^(name|author|description|version|type|native_profile|native_skip|recording|recording_resolution|recording_start|recording_mode|recording_chest|recording_reconnect|recording_rescue|recording_scale|recording_client|recording_timeout_rejoin|recording_recovery_after|recording_allow_shift|recording_heatwatch|recording_heatlock|recording_heatgrace)\s*:\s*(.*)$", re.I)
 # "type: ..." tells the macro what a run of this script IS, so the counters stay honest:
 #   mission  - every run is one mission: counted in Missions, Completed / Failed, Discord embeds
 #   raid     - every run is one raid: counted in Raids / Vessels / the raid's Completed / Failed (like
@@ -2196,9 +2207,8 @@ def default_builtin_commands(family):
                 "wait " + d("before_skill4"), "press ability4", "wait " + d("after_skill4"),
                 "press ability1", "native attack_shift_and_colossal"]
     elif family == ATTACK_BLOOD_KEY:
-        prefix += "# Opening is editable; Shift, Heatwave and chest handling stay native.\n"
-        body = ["native attack_raid_init", "press ability2", "wait 1.5",
-                "native attack_shift_and_colossal"]
+        prefix += "# Verified opening and Meteoric Rain gate are native; timing is editable in Edit configs.\n"
+        body = ["native attack_raid_init", "native attack_shift_and_colossal"]
     else:
         # Female Raid stays native: animation-driven transitions can't safely be
         # flattened into a blind sequence of keyboard presses.
@@ -2225,6 +2235,8 @@ def validate_builtin_commands(family, source):
     if len(source.encode("utf-8")) > 64000:
         return [(0, "Script must be smaller than 64 KB")]
     _, nodes, errors = parse_macro(source, allow_native=True)
+    if family == ATTACK_BLOOD_KEY and [tuple(n[:2]) for n in nodes] != [("native", "attack_raid_init"), ("native", "attack_shift_and_colossal")]:
+        errors.append((0, "Attack Blood opening is native to enforce Meteoric Rain cooldown before Shift; use Edit configs."))
     allowed = BUILTIN_NATIVE_ALLOWED[family]
     found = list(_builtin_native_nodes(nodes))
     for n in found:
@@ -2322,7 +2334,9 @@ def _run_builtin_native(name):
                   seconds=tv(family, "camera_down_time"),
                   pixels=tv(family, "camera_down_pixels"), settle=0.15)
     elif name == "attack_shift_and_colossal":
-        if family in (ATTACK_BLOOD_KEY, "Female Raid"):
+        if family == ATTACK_BLOOD_KEY:
+            return attack_titan_blood_routine()
+        if family == "Female Raid":
             raid_phase(3, "Colossal Shift", "Skill 5 until Colossal HUD confirms form")
             detector = ColossalHUD(_raid_templates, tv(family, "heatwave_threshold"))
             if family == "Female Raid" and female_buff_enabled():
@@ -2617,6 +2631,16 @@ def parse_macro(text, allow_native=False):
     if 'recording' in meta and meta.get('native_skip','off')=='on':
         errors.append((1,'Original/Hybrid .rec cannot inject Auto Skip'))
     if "recording" in meta:
+        rescue = meta.get('recording_rescue', 'off').strip().lower()
+        if rescue not in ('off', 'attack_shift'):
+            errors.append((1, 'recording_rescue must be off or attack_shift'))
+        elif rescue != 'off':
+            if meta.get('recording_start', 'result') == 'manual':
+                errors.append((1, 'Shift rescue is unavailable for Manual playback'))
+            elif meta.get('native_profile') != 'attack':
+                errors.append((1, 'Shift rescue currently requires Native profile: attack'))
+            elif meta.get('type', DEFAULT_MACRO_TYPE) != 'raid':
+                errors.append((1, 'Shift rescue is for raid recordings only'))
         try:
             recording.metadata(meta, root)
             if meta.get("recording_chest", "off") not in ("off", "finish", "free"):
@@ -2806,7 +2830,10 @@ def macro_openchest():
 
 def macro_add_result(kind):
     """addwin() / addlose(): one more Completed / Failed (the raid's for a raid macro). The
-    retry handling then doesn't read the result a second time."""
+    retry handling then doesn't read the result a second time. Raid scripts defer to the visual result."""
+    if raid_counting():
+        log("Raid result: script addwin/addlose deferred to verified visual heading")
+        return
     state["macro_result"] = kind
     counters()[1][kind] += 1
     log(f"Result: {kind.capitalize()} (added by the macro)")
@@ -3021,20 +3048,24 @@ def custom_recording_meta():
 
 
 def recording_result_heading(frame):
-    return raid_terminal_heading(frame) or _supplemental_raid_controls.result_heading(frame,asset_path)
+    heading = raid_terminal_heading(frame)
+    if heading:
+        return heading
+    supplemental = _supplemental_raid_controls.result_heading(frame,asset_path)
+    # Legacy compact heading is terminal evidence only, not Raid win evidence.
+    return "unknown" if supplemental and globals().get("_raid_result_detector") is not None else supplemental
 
 
 def recording_find_retry(frame):
     """Recording-only result-panel search. Do not write persisted Retry scale settings."""
     from thebums_universal_reconnect import modal_present
-    if modal_present(frame):return None
     bounds=(.49,.61,.74,.88)
     # This compact template is a full, ready Retry button, never a countdown.
     # Explicit user overrides retain priority through the original matcher.
     names=(TEMPLATE_FILE,ALT_RETRY_FILE,'retry_button.png')
     if not any(override_path(n) for n in (*names,*(os.path.join(LOW_FOLDER,n) for n in names))):
         hit=_supplemental_raid_controls.find(frame,'recording_retry',asset_path)
-        if hit and _retry_inside_panel(hit,frame):return hit,'normal'
+        if hit and _retry_inside_panel(hit,frame):return (hit,'normal') if not modal_present(frame) else None
     sizes=(1.,.95,1.05,.85,1.15,.80,1.20,1.30)
     for templates,offset,threshold in ((_retry_template or {},0,THRESHOLD),
             *((t,dx,ALT_RETRY_THRESHOLD) for t,dx in _alt_retry_templates)):
@@ -3043,7 +3074,7 @@ def recording_find_retry(frame):
             if hit:
                 x,y,score,w,h=hit
                 candidate=(x+offset*w/tpl.shape[1],y,score,w,h)
-                if _retry_inside_panel(candidate,frame):return candidate,quality
+                if _retry_inside_panel(candidate,frame):return (candidate,quality) if not modal_present(frame) else None
     # Compatibility backstop: only after a verified result heading, and only
     # in the results panel. Full native thresholds still apply.
     h,w=frame.shape[:2];x,y=int(.40*w),int(.56*h)
@@ -3052,7 +3083,7 @@ def recording_find_retry(frame):
     if found:
         (cx,cy,score,tw,th),quality,_=found
         candidate=(cx+x,cy+y,score,tw,th)
-        if _retry_inside_panel(candidate,frame):return candidate,quality
+        if _retry_inside_panel(candidate,frame):return (candidate,quality) if not modal_present(frame) else None
     return None
 
 
@@ -3063,11 +3094,12 @@ def recording_guarded_result(frame):
     return recording_find_retry(frame)
 
 
-def recording_start_retry_click(hit, deadline):
+def recording_start_retry_click(hit, deadline, strict_guard=None):
     """Only for recordings without Retry; preserve fresh visual/focus gates."""
     from thebums_input import positioned_click, InputRejected
     tick(scan_retry=False)
-    if time.monotonic()>=deadline or not chest_focus_game():return False
+    if strict_guard:strict_guard()
+    if time.monotonic()>=deadline or (not strict_guard and not chest_focus_game()):return False
     x,y=frame_to_screen(*hit[0][:2])
     fresh=recording_guarded_result(grab_screen())
     if not fresh or max(abs(a-b) for a,b in zip(hit[0][:2],fresh[0][:2]))>15:return False
@@ -3076,8 +3108,9 @@ def recording_start_retry_click(hit, deadline):
     def guard():
         if state.get('quit'):raise SystemExit
         if state.get('paused') or time.monotonic()>=deadline:raise InputRejected('paused or deadline reached')
+        if strict_guard:strict_guard()
     try:
-        positioned_click(pydirectinput,nx,ny,sleep=time.sleep,guard=guard,
+        positioned_click(pydirectinput.original if strict_guard else pydirectinput,nx,ny,sleep=time.sleep,guard=guard,
             pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(*fresh[0][:2])==(nx,ny))
     except InputRejected:return False
     log('Recording: native Retry dispatched before non-Result recording; awaiting start')
@@ -3093,9 +3126,45 @@ def recording_check_monitor(size):
 def recording_foreground_ready():
     try:
         api=_StandardFocusAPI();target=api.resolve()
-        return api.valid(target) and api.focused(target)
+        return api.recording_focus_state(target)[0] == "focused"
     except BackgroundModeUnavailable:
         return False
+
+
+_recording_attack_hud_cache = (None, None)
+
+
+def recording_profile_ready(frame, profile):
+    """Recording-only HUD route; supports both Attack layouts without changing built-ins."""
+    if profile!='attack':return custom_profile_ready(frame,profile)
+    global _recording_attack_hud_cache
+    ref,detector=_recording_attack_hud_cache
+    if ref is not _attack_start_template or detector is None:
+        from thebums_attack_blood import AttackBloodHUD
+        stable=BuffHUD({name:load_template('buff_'+name+'.png') for name in ('anchor5','key3','key4')})
+        detector=AttackBloodHUD(load_template(ATTACK_BLOOD_START_FILE),stable.templates['anchor5'],
+            load_template('attack_blood_meteoric_rain.png'),stable_hud=stable,
+            alternate_flash=load_template('attack_blood_flash_new.png'))
+        _recording_attack_hud_cache=(_attack_start_template,detector)
+    return detector.flash_ready(frame) or custom_profile_ready(frame,'attack')
+
+
+def recording_wait_manual():
+    log('Recording: Manual one-shot; focus Roblox at the exact recording start position. Playback begins after 2 seconds of continuous focus.')
+    set_status('waiting');set_step(-1)
+    show('Recording start','Manual: focus Roblox; 2 second grace period')
+    focused_since=None
+    state['recording_input_active']=True
+    try:
+        while True:
+            if state.get('quit') or state.get('paused'):raise SystemExit
+            now=time.monotonic()
+            if not recording_foreground_ready():focused_since=None
+            elif focused_since is None:focused_since=now
+            elif now-focused_since>=2.:return
+            time.sleep(.05)
+    finally:
+        state.pop('recording_input_active',None)
 
 
 def recording_wait_start(meta):
@@ -3104,8 +3173,10 @@ def recording_wait_start(meta):
         raise RuntimeError('TinyTask recording playback requires foreground Windows Roblox')
     if 'recording' in meta:
         _,size,_,_=recording.metadata(meta,[])
-        recording_check_monitor(size)
+        if meta.get('recording_scale','exact')=='exact':recording_check_monitor(size)
     origin=meta.get('recording_start','result')
+    if origin=='manual':
+        return recording_wait_manual()
     log(f'Recording: waiting for verified {origin}; Retry owner={"recording" if origin=="result" else "native"}')
     state['recording_cycle_departed']=origin!='result'
     recovery=bool(state.get('recording_recovery_pending'))
@@ -3124,7 +3195,7 @@ def recording_wait_start(meta):
             stable=bool(hit and previous and max(abs(a-b) for a,b in zip(hit[0][:2],previous[0][:2]))<=15)
             previous=hit
             # Recovery permits FINISH only; initial Start respects explicit chest policy.
-            if not hit and (recovery or meta.get('recording_chest','off')!='off') and female_finish_button(frame):
+            if not hit and meta.get('type','raid')=='raid' and (recovery or meta.get('recording_chest','off')!='off') and female_finish_button(frame):
                 try:recording_finish_chest(not recovery and meta.get('recording_chest')=='free')
                 except RetryFound:pass
                 previous=None
@@ -3140,7 +3211,10 @@ def recording_wait_start(meta):
                         if recording_start_retry_click(hit,deadline):native_clicked=True
                         previous=None
                 elif origin=='cutscene':ok=bool(raid_skip_observation(frame)[0] or legacy_raid_skip(frame))
-                else:ok=female_human_ready(frame) and not recording_result_heading(frame)
+                else:
+                    profile=meta.get('native_profile','female')
+                    ready=female_human_ready(frame) if profile=='female' else recording_profile_ready(frame,profile)
+                    ok=ready and not recording_result_heading(frame)
             if ok and 'recording' in meta and not recording_foreground_ready():
                 ok=False
                 if time.monotonic()>=next_notice:
@@ -3196,82 +3270,408 @@ def recording_recover(meta, reason):
     except OSError:pass
 
 
+def recording_attack_shift_rescue(meta, reason, guard):
+    """Opt-in, bounded takeover of confirmed Colossal combat, not the human opening.
+
+    Keep the custom family and result/retry ownership intact. No input on a
+    focus/geometry failure; terminal handling always takes precedence.
+    """
+    if (meta.get('recording_rescue','off') != 'attack_shift'
+            or meta.get('native_profile') != 'attack' or meta.get('type') != 'raid'
+            or meta.get('recording_start','result') == 'manual'):
+        return False
+    log('Recording rescue: '+reason+'; checking for confirmed Colossal HUD')
+    detector=ColossalHUD(_raid_templates, tv(ATTACK_BLOOD_KEY,'heatwave_threshold'))
+    deadline=time.monotonic()+8.
+    streak=0;last=None;scheduler=None
+    human_streak=0;human_last=None;shift_sent=False
+    human=attack_blood_hud() if meta.get('recording_allow_shift')=='on' else None
+    heatwatch=meta.get('_heatwave_monitor')
+    if heatwatch is not None:heatwatch.reset_evidence()
+    heat_first=heatwatch is not None and reason.startswith('Heatwave Ready')
+    # Runtime owns recording_input_active, even after the timeline is released.
+    while time.monotonic()<deadline:
+        guard();tick(scan_retry=False);guard()
+        frame=grab_screen();now=time.monotonic()
+        hit=recording_guarded_result(frame)
+        if hit:
+            time.sleep(RETRY_CONFIRM_DELAY);guard();tick(scan_retry=False);guard()
+            fresh=grab_screen();again=recording_guarded_result(fresh)
+            if again and max(abs(a-b) for a,b in zip(hit[0][:2],again[0][:2]))<=15:
+                raise RetryFound(again[0],again[1],fresh)
+            streak=0;last=None;human_streak=0;human_last=None
+            continue
+        if recording_result_heading(frame):
+            streak=0;last=None;human_streak=0;human_last=None;time.sleep(.08);continue
+        if female_finish_button(frame):
+            if meta.get('recording_chest','off')!='off':
+                guard()
+                if heatwatch is not None:recording_finish_verified(meta.get('recording_chest')=='free',guard)
+                else:recording_finish_chest(meta.get('recording_chest')=='free')
+            return False  # do not fight a chest screen, even if policy is Off
+        hud,heat,seismic,skill3=detector.observe_skills(frame,strict_heat=heatwatch is not None)
+        if scheduler is None:
+            if human is not None and not hud and not shift_sent:
+                valid=human.chaos_state(frame)=='cooldown'
+                human_streak=(human_streak+1 if human_last is not None and 0<now-human_last<=1. else 1) if valid else 0
+                human_last=now if valid else None
+                if human_streak>=2:
+                    guard()
+                    shift_sent=True;deadline=time.monotonic()+8.
+                    if tap(KEY_ABILITY_LAST) is not False:
+                        log('Recording rescue: Meteoric Rain cooldown and Shift HUD confirmed; one native Shift sent')
+                    else:log('Recording rescue: Shift input rejected; no blind repeat')
+                    time.sleep(.08);continue
+            elif hud:human_streak=0;human_last=None
+            streak=(streak+1 if last is not None and 0<now-last<=1. else 1) if hud else 0
+            last=now if hud else None
+            if streak>=2:
+                scheduler=BloodSkillScheduler({k:tv(ATTACK_BLOOD_KEY,'skill'+k+'_interval') for k in ('5','3')},now,
+                    stable_for=tv(ATTACK_BLOOD_KEY,'heatwave_confirm'),min_frames=2,action_gap=.04,enable_skill1=False,visual_three=True)
+                deadline=now+max(30.,mission_timeout())
+                log('Recording rescue: Colossal confirmed; native priority 4 > 5 > 3')
+                show('Recording combat fallback','Verified Colossal form - Skills 4, 5, 3')
+        if scheduler is not None:
+            # Unknown skill state never authorizes an input in fallback.
+            if heatwatch is not None:
+                heatwatch.observe(now,hud,heat)
+                # Heatwave uses the explicit timed lock; lower abilities use
+                # the native visual scheduler, not the recorded timeline.
+                slot=scheduler.observe(now,hud=hud,heatwave=None,seismic=seismic is True,skill3=skill3)
+                if heatwatch.ready(now) or (heat_first and hud and heat is True and heatwatch.frames>=2 and heatwatch.pending is None and now>=heatwatch.unlock):slot='4'
+                elif slot=='4' or (heat_first and hud and heat is not False):slot=None
+                elif heat_first and heat is False:heat_first=False
+            else:
+                slot=scheduler.observe(now,hud=hud,heatwave=heat,seismic=seismic is True,skill3=skill3)
+            if slot and hud and {'4':heat,'5':seismic,'3':skill3}.get(slot) is True:
+                guard()
+                if tap({'4':KEY_ABILITY_3RD,'5':KEY_ABILITY_LAST,'3':KEY_ABILITY_2ND}[slot]) is not False:
+                    scheduler.sent(slot,time.monotonic())
+                    if heatwatch is not None:
+                        heatwatch.note_skill(slot,time.monotonic())
+                        if slot=='4':heat_first=False
+                        log(f'Recording native takeover: Skill {slot} sent')
+        time.sleep(.04 if scheduler is not None else .08)
+    if scheduler is not None:
+        if meta.get('recording_timeout_rejoin')=='on' and recording_reconnect_allowed(meta) and state.get('recording_recovery_enabled'):
+            guard();frame=grab_screen()
+            if not recording_result_heading(frame) and not female_finish_button(frame) and detector.observe_skills(frame,strict_heat=False)[0]:
+                time.sleep(.1);guard();fresh=grab_screen()
+                if not recording_result_heading(fresh) and not female_finish_button(fresh) and detector.observe_skills(fresh,strict_heat=False)[0]:
+                    raise Disconnected('Recording combat fallback timeout: verified Colossal HUD; configured rejoin')
+        raise RuntimeError('Recording combat fallback timed out without verified result; no blind Retry')
+    log('Recording rescue: no confirmed Colossal form; no Colossal combat input sent')
+    return False
+
+
 def recording_runtime(meta):
     """Absolute desktop playback, same resolution/origin only. No stale HWND use."""
     rec, size, origin, mode = recording.metadata(meta, [])
+    # Terminal/focus recovery belongs to Smart Handoff, independently of Heatwave.
+    managed_loop = mode=='hybrid' and origin!='manual'
+    heatwatch = (recording.HeatwaveWatch(float(meta.get('recording_heatlock','40')),float(meta.get('recording_heatgrace','2')))
+                 if meta.get('recording_heatwatch')=='on' else None)
+    if heatwatch is not None:
+        meta=dict(meta,recording_rescue='attack_shift',recording_chest='finish' if meta.get('recording_chest','off')=='off' else meta['recording_chest'])
+        meta['_heatwave_monitor']=heatwatch
     log(f'Recording: preflight {len(rec.events)} events / {rec.duration_ms/1000:.3f}s; {mode}; source {size[0]}x{size[1]}')
+    if managed_loop:log('Recording: terminal restart enabled; Heatwave monitoring '+('ON' if heatwatch is not None else 'OFF'))
     if not IS_WIN or _background_run_enabled:
         raise RuntimeError('Original Playback requires Standard Windows mode')
-    recording_check_monitor(size)
+    actual=(_monitor['width'],_monitor['height'])
+    if meta.get('recording_scale','exact')=='exact':recording_check_monitor(size)
+    elif (_monitor['left'],_monitor['top'])!=(0,0):raise RuntimeError('Recording scaling requires the primary desktop monitor')
     api = _StandardFocusAPI(); target = api.resolve(); u = api.u
     # Position and dimensions must remain stable while playing.
     area = api.backend.geometry()
-    if area['left'] > 16 or area['top'] > 100 or area['width'] < size[0]*.95 or area['height'] < size[1]*.85:
+    if area['left'] > 16 or area['top'] > 100 or area['width'] < actual[0]*.95 or area['height'] < actual[1]*.85:
         raise RuntimeError('Maximize Roblox on the original recording monitor before playback')
-    if not api.focused(target):
-        raise RuntimeError('Focus Roblox before starting recording')
+    rec=recording.adapt(rec,size,actual,meta.get('recording_scale','exact'),meta.get('recording_client',''),
+        tuple(area[k] for k in ('left','top','width','height')))
+    if size!=actual or meta.get('recording_scale')=='client':log(f'Recording: in-memory coordinate adaptation {size} -> {actual}; original unchanged')
+    sender=api.recording_input(actual)
+    # Recording-specific verification: do not relax the native input guard.
+    def focus_state():
+        if hasattr(api, 'recording_focus_state'):
+            return api.recording_focus_state(target)
+        if not api.valid(target):return 'invalid', 'target invalid'
+        return ('focused', 'target foreground') if api.focused(target) else ('other', 'foreground mismatch')
+    status,detail=focus_state()
+    if status!='focused':
+        raise RuntimeError('Focus Roblox before starting recording: '+detail)
     if any(not (area['left']<=e.low<area['left']+area['width'] and area['top']<=e.high<area['top']+area['height'])
            for e in rec.events if e.message in recording.MOUSE_MSG):
         raise RuntimeError('Recording contains mouse targets outside current Roblox client; no input sent')
     keys = set(); buttons = set()
     button_flags = {'left':(2,4), 'right':(8,16), 'middle':(32,64)}
+    sent_events=0
+    # Recording skill identification uses the configured native key (digit or letter).
+    heat_key=str(globals().get('KEY_ABILITY_3RD','4')).upper()
+    heat_vk=ord(heat_key) if len(heat_key)==1 else 0x34
+    skill_vks={ord(str(globals().get(name,slot)).upper()):slot for name,slot in
+        [('KEY_GRAB','1'),('KEY_ABILITY_1ST','2'),('KEY_ABILITY_2ND','3'),('KEY_ABILITY_3RD','4'),('KEY_ABILITY_LAST','5')]
+        if len(str(globals().get(name,slot)))==1}
+    prefix=recording.retry_prefix(rec) if origin=='result' else None
+    prefix_checked=False; last_progress=-100.; last_log=-100.
+    timeline_started=time.monotonic(); paused_time=0.
+    first_key_checked=False; departure_checked_at=-100.
+    checkpoint=float(meta.get('recording_recovery_after','0'));checkpoint_checked=False;checkpoint_reason=None
+    def require_focus(phase, allow_grace=False):
+        if state.get('quit') or state.get('paused'):raise SystemExit
+        status,detail=focus_state()
+        if status=='focused':return 0.
+        # A single Win32 sample may be transient. No new input is sent while
+        # the foreground is unverified. Never wait with held input or rebind.
+        if allow_grace and status in ('other','none') and not keys and not buttons:
+            begin=time.monotonic()
+            deadline=begin+(.75 if status=='none' and mode=='hybrid' else .075)
+            while time.monotonic()<deadline:
+                time.sleep(min(.01,max(0.,deadline-time.monotonic())))
+                if state.get('quit') or state.get('paused'):raise SystemExit
+                status,detail=focus_state()
+                if status=='focused':
+                    log(f'Recording: transient foreground interruption cleared; next event {sent_events+1}/{len(rec.events)}')
+                    elapsed=time.monotonic()-begin
+                    return elapsed if elapsed>.075 else 0.
+                if status=='invalid':break
+                if status=='other' and time.monotonic()-begin>=.075:break
+        raise (recording.RecordingFocusLost if managed_loop and status in ('other','none') else RuntimeError)(f'Recording stopped: {status}; {phase}; next event {sent_events+1}/{len(rec.events)}; {detail}')
+    def rescue_guard():
+        require_focus('combat fallback')
+        if api.backend.geometry()!=area:
+            raise RuntimeError('Recording target geometry changed during combat fallback')
+    def confirm_terminal():
+        # Passive verification is safe even when another window is foreground.
+        # This function never sends input or claims the starting result again.
+        if state.get('quit') or state.get('paused'):raise SystemExit
+        if _disconnect_template is not None and (reconnect_watchdog_hit() or state.pop('rc_request',False)):
+            raise Disconnected('Recording terminal recovery interrupted by disconnect')
+        frame=grab_screen();hit=recording_guarded_result(frame)
+        if not hit:return None
+        time.sleep(RETRY_CONFIRM_DELAY)
+        if state.get('quit') or state.get('paused'):raise SystemExit
+        if _disconnect_template is not None and reconnect_watchdog_hit():raise Disconnected('Recording terminal recovery interrupted by disconnect')
+        fresh=grab_screen();again=recording_guarded_result(fresh)
+        if again and max(abs(a-b) for a,b in zip(hit[0][:2],again[0][:2]))<=15:
+            return again,fresh
+        return None
+    def wait_recovery_focus():
+        # Only call after the timeline has released input or a native action
+        # has unwound. Never wait inside a mouse click or key dispatch guard.
+        until=time.monotonic()+30.;next_terminal_scan=time.monotonic()+1.
+        show('Recording recovery','Focus Roblox to recover this raid; no input sent')
+        while time.monotonic()<until and focus_state()[0] in ('other','none'):
+            if state.get('quit') or state.get('paused'):raise SystemExit
+            if _disconnect_template is not None and reconnect_watchdog_hit():raise Disconnected('Recording focus recovery interrupted by disconnect')
+            if time.monotonic()>=next_terminal_scan:
+                terminal=confirm_terminal()
+                if terminal is not None:return terminal
+                next_terminal_scan=time.monotonic()+1.
+            time.sleep(.1)
+        rescue_guard()
+        if heatwatch is not None:heatwatch.reset_evidence()
+        return None
     def check():
         if state.get('quit') or state.get('paused'):
             # A paused recording must not continue its stale wall-clock timeline.
             raise SystemExit
-        if not api.valid(target) or not api.focused(target):
-            raise RuntimeError('Recording stopped: Roblox lost focus')
+        nonlocal prefix_checked,last_progress,last_log,paused_time,departure_checked_at,checkpoint_checked,checkpoint_reason
         if _disconnect_template is not None and (reconnect_watchdog_hit() or state.pop('rc_request',False)):
             raise Disconnected('Recording interrupted by Disconnect / Reconnect request')
         watch = state.get('recording_watch', {})
-        if mode == 'hybrid' and watch.get('departed'):
+        if managed_loop and watch.get('departed'):
+            candidate=watch.get('terminal_candidate')
+            if candidate is not None and 0<=time.monotonic()-candidate<=2.:
+                log('Recording: result + Retry observed; releasing timeline before fresh terminal confirmation')
+                return False
             if recording_handoff_ready(watch, meta, time.monotonic()):
                 return False
-        return True
+        delay=require_focus('playback wait', allow_grace=True)
+        if heatwatch is not None and watch.get('departed'):
+            sample=watch.get('heat_sample')
+            if sample and sample[0] > (heatwatch.last if heatwatch.last is not None else -1) and (heatwatch.last_cast is None or sample[0]>heatwatch.last_cast):
+                before=heatwatch.ack_count
+                heatwatch.observe(*sample)
+                if heatwatch.ack_count>before:log(f'Recording Heatwave: cooldown confirmed; locked {heatwatch.lock:g}s')
+            if not keys and not buttons and heatwatch.ready(time.monotonic()):
+                # Give an imminent recorded 4 the opportunity to cast first.
+                elapsed=time.monotonic()-timeline_started-paused_time-delay
+                future_heat=next((e for e in rec.events[sent_events:] if e.message in (0x100,0x104) and e.key()[0]==heat_vk),None)
+                # The original first Colossal cast may intentionally be delayed.
+                # Do not interrupt that planned cast before it has been tried.
+                upcoming=future_heat is not None and (heatwatch.last_cast is None or future_heat.elapsed_ms/1000.-elapsed<=1.)
+                if not upcoming:
+                    checkpoint_reason='Heatwave Ready after lock; recording missed cast'
+                    log('Recording: '+checkpoint_reason+'; releasing all recording input before takeover')
+                    return False
+        if origin!='manual' and time.monotonic()-last_progress>=.5:
+            last_progress=time.monotonic()
+            nxt=rec.events[min(sent_events,len(rec.events)-1)]
+            action=('Key '+str(nxt.key()[0])) if nxt.message in recording.KEY_MSG else ('Mouse move' if nxt.message==0x200 else 'Mouse '+recording.BUTTONS[nxt.message][0])
+            elapsed=max(0.,time.monotonic()-timeline_started-paused_time-delay)
+            remaining=max(0.,nxt.elapsed_ms/1000.-elapsed)
+            detail=f'Event {sent_events}/{len(rec.events)} | {elapsed:.1f}/{rec.duration_ms/1000:.1f}s | Next: {action} in {remaining:.2f}s'
+            show('TinyTask playback' if watch.get('departed') else 'Recording: confirming Retry',detail)
+            if time.monotonic()-last_log>=10.:
+                last_log=time.monotonic();log('Recording progress: '+detail)
+        if prefix is not None and sent_events==prefix and not prefix_checked:
+            prefix_checked=True
+            if not watch.get('departed'):
+                # The recording has a balanced mouse opening and a loading gap.
+                # Allow its own Retry to settle, then verify the result again.
+                start_check=time.monotonic()
+                wait_until=start_check+1.0
+                while time.monotonic()<wait_until:
+                    rescue_guard()
+                    if _disconnect_template is not None and reconnect_watchdog_hit():raise Disconnected('Recording Retry interrupted by disconnect')
+                    if watch.get('departed'):break
+                    time.sleep(.05)
+                rescue_guard()
+                hit=recording_guarded_result(grab_screen()) if not watch.get('departed') else None
+                if hit and mode=='hybrid':
+                    log('Recording: original Retry still visible; trying one verified native Retry')
+                    rescue_guard()
+                    if not recording_start_retry_click(hit,time.monotonic()+3.,strict_guard=rescue_guard):
+                        raise RuntimeError('Recording: native Retry could not be verified/dispatched; no combat input sent')
+                    # Rebase to retain the recorded loading interval after this click.
+                    delay+=time.monotonic()-start_check
+                elif hit:
+                    log('Recording: original Retry still visible; Original mode will not insert a click')
+                # Wait for the observer during the original loading interval.
+        if prefix is not None and sent_events==prefix and prefix_checked:
+            # Recheck the result near the first keyboard action. Never let a
+            # false passive departure send combat keys into the old result.
+            remaining=rec.events[prefix].elapsed_ms/1000.-(time.monotonic()-timeline_started-paused_time-delay)
+            if 0<=remaining<=.8 and time.monotonic()-departure_checked_at>=.5:
+                departure_checked_at=time.monotonic();rescue_guard()
+                frame=grab_screen()
+                if recording_result_heading(frame):
+                    hit=recording_guarded_result(frame)
+                    if watch.get('departed') and hit and managed_loop:return False
+                    raise RuntimeError('Recording: result screen still visible before keyboard input; no combat input sent')
+        if checkpoint and not checkpoint_checked and mode=='hybrid' and watch.get('departed') and not keys and not buttons and time.monotonic()-timeline_started-paused_time-delay>=checkpoint:
+            checkpoint_checked=True;begin=time.monotonic();rescue_guard()
+            detector=ColossalHUD(_raid_templates,tv(ATTACK_BLOOD_KEY,'heatwave_threshold'))
+            human=attack_blood_hud() if meta.get('recording_allow_shift')=='on' else None
+            def compatible(frame):
+                if recording_result_heading(frame) or female_finish_button(frame):return None
+                if detector.observe_skills(frame,strict_heat=False)[0]:return 'Colossal'
+                if human is not None and human.chaos_state(frame)=='cooldown':return 'Meteoric Rain cooldown'
+                return None
+            first=compatible(grab_screen());time.sleep(.08);rescue_guard();second=compatible(grab_screen())
+            if first and first==second:
+                checkpoint_reason=f'configured progress checkpoint {checkpoint:g}s: verified {second}'
+                log('Recording: '+checkpoint_reason+'; releasing timeline before native takeover')
+                return False
+            log('Recording: progress checkpoint found no verified recovery state; continuing recording')
+            delay+=time.monotonic()-begin
+        paused_time+=delay
+        return delay if delay else True
     def emit(e):
         # Recheck Stop, focus and unchanged geometry immediately at input boundary.
         if state.get('quit') or state.get('paused'):
             raise SystemExit
-        if not api.valid(target) or not api.focused(target) or api.backend.geometry()!=area:
-            raise RuntimeError('Recording target changed before input')
+        nonlocal sent_events,first_key_checked
+        require_focus('before geometry check')
+        if api.backend.geometry()!=area:
+            raise RuntimeError(f'Recording target geometry changed before event {sent_events+1}')
+        require_focus('before input')
         if e.message in recording.KEY_MSG:
+            if prefix is not None and not first_key_checked:
+                first_key_checked=True
+                if not state['recording_watch'].get('departed'):
+                    raise RuntimeError('Recording: Retry departure not confirmed before first keyboard event; no combat input sent')
             vk,scan=e.key(); down=e.message in (0x100,0x104)
-            # scan-code pairs in actual .rec are preserved, but HWND is ignored.
-            # The first supported format contains no extended keys; reject ambiguous ones.
-            if vk in (33,34,35,36,37,38,39,40,45,46,0xa3,0xa5):
-                raise RuntimeError('Extended key encoding requires a validated TinyTask sample')
-            u.keybd_event(vk,scan,0 if down else 2,0)
-            if down: keys.add((vk,scan))
+            sender.key(vk,scan,recording.key_flags(vk,down))
+            if down:
+                if heatwatch is not None and (vk,scan) not in keys and vk in skill_vks:
+                    sample=state['recording_watch'].get('heat_sample')
+                    slot=skill_vks[vk]
+                    if sample and sample[1] and 0<=time.monotonic()-sample[0]<=1.5:
+                        heatwatch.note_skill(slot,time.monotonic())
+                        log(f'Recording skill {slot}: event {sent_events+1}; Colossal HUD observed')
+                    else:
+                        log(f'Recording skill {slot}: event {sent_events+1}; form not verified')
+                keys.add((vk,scan))
             else: keys.discard((vk,scan))
         else:
             x,y=e.xy()
             if not (area['left']<=x<area['left']+area['width'] and area['top']<=y<area['top']+area['height']):
                 raise RuntimeError('Recorded mouse target outside Roblox client')
-            if not u.SetCursorPos(x,y) or not api.pointer_on_target(target):
-                raise RuntimeError('Recorded pointer target is occluded or unavailable')
+            sender.move(x,y)
+            # SendInput movement is asynchronous on some Windows systems.
+            # Wait only for a bounded pointer verification, not a per-event native click pause.
+            pointer_deadline=time.monotonic()+.025
+            while not api.pointer_on_target(target) or (e.message in recording.BUTTONS and not api.recording_pointer_at(target,x,y)):
+                if time.monotonic()>=pointer_deadline:
+                    raise RuntimeError(f'Recorded pointer target is occluded or unavailable: event {sent_events+1}/{len(rec.events)}, screen=({x},{y})')
+                require_focus('after moving recorded pointer');time.sleep(.005)
+            require_focus('after moving recorded pointer')
             if e.message in recording.BUTTONS:
                 name,down=recording.BUTTONS[e.message]
-                u.mouse_event(button_flags[name][0 if down else 1],0,0,0,0)
+                sender.button(button_flags[name][0 if down else 1])
                 if down:buttons.add(name)
                 else:buttons.discard(name)
+        sent_events+=1
+        if prefix is not None and sent_events==prefix:log(f'Recording: opening mouse block complete ({prefix} events); checking Retry departure')
     def release():
-        for vk,scan in keys:u.keybd_event(vk,scan,2,0)
-        for name in buttons:u.mouse_event(button_flags[name][1],0,0,0,0)
+        for vk,scan in list(keys):
+            try:sender.key(vk,scan,recording.key_flags(vk,False))
+            except Exception as exc:log('Recording cleanup: key release failed: '+str(exc))
+        for name in list(buttons):
+            try:sender.button(button_flags[name][1])
+            except Exception as exc:log('Recording cleanup: mouse release failed: '+str(exc))
         keys.clear();buttons.clear()
     # Initial result is NOT a new Raid. The passive observer must first see its departure.
     state['recording_watch']={'started':time.monotonic(),'departed':origin!='result','clear':0,
                               'chest_streak':0,'chest_ready':False,'result_streak':0,'result_ready':False,'hybrid':mode=='hybrid',
                               'observe_chest':meta.get('recording_chest','off')!='off'}
+    if heatwatch is not None:
+        state['recording_watch']['heat_detector']=ColossalHUD(_raid_templates,tv(ATTACK_BLOOD_KEY,'heatwave_threshold'))
     state['recording_input_active']=True
+    focus_interrupted=False; terminal_after_focus=None
+    state.pop('recording_free_attempted',None)
     try:
         log(f'Recording: playback started (event 1/{len(rec.events)})')
-        sent,late,handoff=recording.playback(rec,emit,check,release)
+        try:
+            sent,late,handoff=recording.playback(rec,emit,check,release)
+        except recording.RecordingFocusLost as exc:
+            # Timeline has already released held inputs. Never resume a stale
+            # timeline or steal focus. Wait briefly for the user to return.
+            focus_interrupted=True;handoff=False;sent=sent_events;late=0.
+            if not state['recording_watch'].get('departed'):
+                raise  # starting result is not a new Raid result
+            log(str(exc)+'; recording released; checking terminal screen before focus recovery')
+            terminal_after_focus=confirm_terminal()
+            if terminal_after_focus is None:
+                terminal_after_focus=wait_recovery_focus()
+                checkpoint_reason='foreground restored; verify result or Colossal HUD'
+            if terminal_after_focus is not None:
+                log('Recording: result verified during focus interruption; next cycle waits for Roblox foreground')
+        except recording.RecordingError as exc:
+            if (meta.get('recording_rescue','off')!='attack_shift' or origin=='manual'
+                    or not state['recording_watch'].get('departed') or 'late' not in str(exc)):
+                raise
+            if heatwatch is None:
+                if origin=='result':
+                    counters()[0]['retries']+=1;push_stats()
+                recording_attack_shift_rescue(meta,'timeline timing error',rescue_guard)
+                raise
+            sent=sent_events;late=0.;handoff=False
+            checkpoint_reason='timeline timing error; verify result or Colossal HUD'
+            log('Recording: '+str(exc)+'; entering verified recovery')
         log(f'Recording: {sent}/{len(rec.events)} events sent; worst dispatch lateness {late*1000:.1f}ms; hybrid handoff={handoff}')
+        if origin=='manual':
+            log('Recording: Manual one-shot completed; no native Retry or result counters')
+            return
         if not state['recording_watch'].get('departed'):
             raise RuntimeError('Recording did not leave its original result screen; no duplicate result counted')
         if origin=='result':
             counters()[0]['retries']+=1
             push_stats()
+        if terminal_after_focus is not None:
+            again,fresh=terminal_after_focus
+            raise RetryFound(again[0],again[1],fresh)
     finally:
         state.pop('recording_input_active',None)
         state.pop('recording_watch',None)
@@ -3280,22 +3680,97 @@ def recording_runtime(meta):
     deadline=time.monotonic()+max(30.,mission_timeout())
     state['recording_input_active']=True
     try:
-        while time.monotonic()<deadline:
-            tick(scan_retry=False)
-            frame=grab_screen()
-            hit=recording_guarded_result(frame)
-            if hit:
-                time.sleep(RETRY_CONFIRM_DELAY)
-                tick(scan_retry=False)
-                fresh=grab_screen();again=recording_guarded_result(fresh)
-                if again and max(abs(a-b) for a,b in zip(hit[0][:2],again[0][:2]))<=15:
+        recovery_focus_attempts=0
+        while True:
+            try:
+                if managed_loop and (handoff or focus_interrupted):
+                    terminal=confirm_terminal()
+                    if terminal is not None:
+                        again,fresh=terminal
+                        log('Recording: verified terminal handoff; restarting at declared start')
+                        raise RetryFound(again[0],again[1],fresh)
+                if meta.get('recording_rescue','off')=='attack_shift' and (not handoff or checkpoint_reason or focus_interrupted):
+                    recording_attack_shift_rescue(meta,checkpoint_reason or 'timeline ended before result',rescue_guard)
+                while time.monotonic()<deadline:
+                    rescue_guard();tick(scan_retry=False)
+                    frame=grab_screen()
+                    hit=recording_guarded_result(frame)
+                    if hit:
+                        time.sleep(RETRY_CONFIRM_DELAY)
+                        tick(scan_retry=False)
+                        rescue_guard();fresh=grab_screen();again=recording_guarded_result(fresh)
+                        if again and max(abs(a-b) for a,b in zip(hit[0][:2],again[0][:2]))<=15:
+                            raise RetryFound(again[0],again[1],fresh)
+                    if meta.get('recording_chest','off')!='off' and female_finish_button(frame):
+                        rescue_guard()
+                        if heatwatch is not None:recording_finish_verified(meta.get('recording_chest')=='free',rescue_guard)
+                        else:recording_finish_chest(meta.get('recording_chest')=='free')
+                    time.sleep(.10)
+                break
+            except recording.RecordingFocusLost:
+                if not managed_loop or recovery_focus_attempts>=3:raise
+                terminal=confirm_terminal()
+                if terminal is not None:
+                    again,fresh=terminal
                     raise RetryFound(again[0],again[1],fresh)
-            if meta.get('recording_chest','off')!='off' and female_finish_button(frame):
-                recording_finish_chest(meta.get('recording_chest')=='free')
-            time.sleep(.10)
+                recovery_focus_attempts+=1
+                log('Recording: native phase interrupted by focus; rechecking after foreground returns')
+                terminal=wait_recovery_focus()
+                if terminal is not None:
+                    again,fresh=terminal
+                    raise RetryFound(again[0],again[1],fresh)
+                checkpoint_reason='foreground restored during native phase'
+                deadline=time.monotonic()+max(30.,mission_timeout())
     finally:
         state.pop('recording_input_active',None)
     raise RuntimeError('Recording ended without a verified result; no blind Retry')
+
+
+def recording_finish_verified(open_free, guard):
+    """Recording takeover owns Finish only; the next recording owns Retry.
+
+    Use recording's result detector throughout, rather than generic find_retry.
+    No paid chest, no focus stealing, no recorded events during this stage.
+    """
+    from thebums_input import positioned_click, InputRejected
+    state['raid_chest_active']=True
+    show('Recording: finishing raid','Verified Finish, then restart at Retry')
+    deadline=time.monotonic()+60.;last_click=-100.;attempts=0;free_attempted=not open_free or state.get('recording_free_attempted',False)
+    try:
+        while time.monotonic()<deadline:
+            guard();tick(scan_retry=False);guard()
+            frame=grab_screen();hit=recording_guarded_result(frame)
+            if hit:
+                time.sleep(RETRY_CONFIRM_DELAY);guard();fresh=grab_screen();again=recording_guarded_result(fresh)
+                if again and max(abs(a-b) for a,b in zip(hit[0][:2],again[0][:2]))<=15:
+                    log('Recording: Finish complete; verified Retry; restarting recording at declared start')
+                    raise RetryFound(again[0],again[1],fresh)
+                continue
+            if recording_result_heading(frame):time.sleep(.1);continue
+            finish=female_finish_button(frame)
+            if finish and time.monotonic()-last_click>=2.5 and attempts<5:
+                locate=female_finish_button
+                button=finish;is_free=False
+                if not free_attempted:
+                    free_attempted=True
+                    state['recording_free_attempted']=True
+                    free=female_open_button(frame,'left')
+                    if free:
+                        locate=lambda f:female_open_button(f,'left') if female_finish_button(f) else None
+                        button=free;is_free=True
+                fresh=locate(grab_screen())
+                if fresh and max(abs(a-b) for a,b in zip(button[:2],fresh[:2]))<=15:
+                    x,y=frame_to_screen(*fresh[:2]);guard()
+                    try:
+                        positioned_click(pydirectinput.original,x,y,sleep=time.sleep,guard=guard,
+                            pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(*fresh[:2])==(x,y))
+                        log('Recording: verified '+('free chest' if is_free else 'Finish')+' dispatched')
+                    except InputRejected as exc:log('Recording: Finish input rejected: '+str(exc))
+                    last_click=time.monotonic()
+                    if not is_free:attempts+=1
+            time.sleep(.1)
+    finally:state['raid_chest_active']=False
+    raise RuntimeError('Recording: Finish/Retry verification timed out; no blind Retry')
 
 
 def recording_finish_chest(open_free):
@@ -3324,7 +3799,7 @@ def recording_handoff_ready(watch, meta, now):
                 (kind=='chest' and meta.get('recording_chest','off')!='off')))
 
 
-def recording_result_observer(frame, found, retry_scan, captured_at):
+def recording_result_observer(frame, found, retry_scan, captured_at, *, guarded=False):
     """Passive only; called on the existing observer thread for recordings, not natives."""
     watch=state.get('recording_watch')
     if not watch or not retry_scan or frame is None or captured_at<watch['started']:
@@ -3333,9 +3808,8 @@ def recording_result_observer(frame, found, retry_scan, captured_at):
     if previous is not None and captured_at<=previous:return
     if previous is not None and captured_at-previous>2.0:
         watch.update(clear=0,chest_streak=0,result_streak=0,chest_ready=False,result_ready=False)
-    # Clear before evaluating a new observation; publish a coherent tuple only
-    # after matching, not an old ready flag paired with a new timestamp.
-    watch['handoff']=None
+    # Publish after matching. Clearing a confirmed result before a slow scan
+    # creates a window in which the foreground may send obsolete combat inputs.
     watch['observed_at']=captured_at
     if not watch['departed']:
         clear=found is None and not recording_result_heading(frame)
@@ -3344,27 +3818,35 @@ def recording_result_observer(frame, found, retry_scan, captured_at):
             watch['departed']=True
             state['recording_cycle_departed']=True
     elif watch['hybrid']:
-        result=bool(found and _retry_inside_panel(found[0],frame) and recording_result_heading(frame))
+        result=bool(found and (guarded or (_retry_inside_panel(found[0],frame) and recording_result_heading(frame))))
         watch['result_streak']=watch['result_streak']+1 if result else 0
         watch['result_ready']=watch['result_streak']>=2
         chest=bool(female_finish_button(frame)) if not result and watch.get('observe_chest',True) else False
         watch['chest_streak']=watch['chest_streak']+1 if chest else 0
         watch['chest_ready']=watch['chest_streak']>=2
+        watch['terminal_candidate']=captured_at if result else None
         if watch['result_ready']:watch['handoff']=(captured_at,'result')
         elif watch['chest_ready']:watch['handoff']=(captured_at,'chest')
+        else:watch['handoff']=None
 
 
 def record_result_owned_by_recording(r,mission_t0):
     """Result-origin recording owns Retry. Ledger/webhook run once, never click here."""
     fresh=grab_screen();hit=recording_guarded_result(fresh)
-    if not hit:raise RuntimeError('Recording result changed before verification; no duplicate count')
+    if not hit:
+        fresh=getattr(r,'screen',None)
+        hit=recording_guarded_result(fresh) if fresh is not None else None
+        if not hit:
+            log('Recording: result disappeared before ledger verification; waiting for declared start without counting')
+            return
     state['reward_terminal_mission']=state.get('grid_mission',0)
     ctx=reward_capture_context();submit_reward_capture(ctx,fresh);finish_reward_capture(fresh)
     found,result=scan_end_screen(hit[1],frame=fresh,retry_anchor=hit[0][0])
-    if result is None:
+    if result is None and not raid_counting():
         heading=recording_result_heading(fresh)
-        if heading:result=(heading,None)
-    record_result(result);record_loot(found)
+        if heading in ("completed", "failed"):result=(heading,None)
+    result = record_result(result)
+    record_retry_loot(found)
     notify_mission_async(result,found,time.time()-mission_t0 if mission_t0 else None,shot=fresh)
     log('Recording: result verified; next start gate controls Retry ownership')
 
@@ -4131,7 +4613,7 @@ def mission_embed(result, found, mission_seconds=None):
                      else ((main_item,) + FRAGMENT_KINDS + serum_kinds)) if k in found]
     run = fmt_time(time.time() - report["t0"]) if report["t0"] else "--:--"
     length = fmt_time(mission_seconds) if mission_seconds else "--:--"
-    head = {"completed": "Completed", "failed": "Failed"}.get(kind, "Result not detected")
+    head = {"completed": "Completed", "failed": "Failed"}.get(kind, "Unknown" if raid else "Result not detected")
 
     def field(name, value=""):
         return {"name": name, "value": value or "​", "inline": True}
@@ -4676,6 +5158,29 @@ class _StandardFocusAPI:
     def focused(self, target):
         return self.u.GetForegroundWindow() == target[0]
 
+    def recording_focus_state(self, target):
+        """Verify the pinned game root and PID; never accept another top-level window."""
+        hwnd,pid=target
+        if not self.valid(target):
+            return 'invalid', f'Roblox HWND={hwnd}, PID={pid} invalid/minimized/changed'
+        fg=self.u.GetForegroundWindow()
+        if not fg:
+            return 'none', f'Win32 foreground=NULL; Roblox HWND={hwnd}, PID={pid}'
+        fg_pid=self._pid(fg)
+        root=self.u.GetAncestor(fg,2) or fg
+        detail=f'foreground HWND={fg}, root={root}, PID={fg_pid}; Roblox HWND={hwnd}, PID={pid}'
+        if root==hwnd and fg_pid==pid:
+            return 'focused',detail
+        return 'other',detail
+
+    def recording_input(self, size):
+        from thebums_input import RecordingDesktopInput
+        return RecordingDesktopInput(self.u,*size)
+
+    def recording_pointer_at(self,target,x,y):
+        pt=self.wt.POINT()
+        return bool(self.u.GetCursorPos(ctypes.byref(pt)) and max(abs(pt.x-x),abs(pt.y-y))<=3 and self.pointer_on_target(target))
+
     def activate(self, target):
         self.u.SetForegroundWindow(target[0])
 
@@ -4910,6 +5415,11 @@ def notify_mission_async(result, found, mission_seconds=None, *, shot=None):
     """Attach the verified pre-Retry image, never a new post-click capture."""
     if not webhook_url() or not settings["webhook"]["notify_mission"]:
         return
+    if raid_counting():
+        run = state.get("grid_mission", 0)
+        if state.get("raid_reported_run") == run:
+            return
+        state["raid_reported_run"] = run
     embed = mission_embed(result, found, mission_seconds)
 
     review = _grid_review
@@ -5181,6 +5691,7 @@ _raid_templates = {}             # Female Raid: {"skip": {...}, "finish": {...}}
 _loot_templates = {}
 _loot_extra_templates = {}
 _result_templates = {}
+_raid_result_detector = None  # strict full heading; Mission templates remain separate
 _grab_template = None
 _disconnect_template = None       # Reconnect: the Disconnect Image (None = reconnect off)
 _reconnect_images = {}            # Reconnect: {"select": templates, "play": templates}
@@ -5260,11 +5771,11 @@ def _publish_shared_scan(frame, area, scale):
         _shared_scan_counts['published'] += 1
 
 
-def _latest_shared_scan():
+def _latest_shared_scan(max_age=_SHARED_SCAN_TTL):
     """Return a safe recent observer frame, or None. Never return a stale crop."""
     with _shared_scan_lock:
         cached = _shared_scan_frame
-    if cached is None or time.monotonic() - cached[1] > _SHARED_SCAN_TTL:
+    if cached is None or not 0 <= time.monotonic() - cached[1] <= max_age:
         return None
     frame, _stamp, coords, scale = cached
     try:
@@ -5322,6 +5833,8 @@ def _watchdog_scan_retry(frame_number):
         return False
     if state.get('mission_t0') is None:
         return True
+    if state.get('recording_watch',{}).get('hybrid'):
+        return True  # terminal result takes priority over remaining recorded inputs
     if settings["family"] == "Female Raid":
         return True  # exact passive safety scan on every captured frame
     return frame_number % 2 == 0
@@ -6041,6 +6554,11 @@ def start_macro(manual=False):
     with _update_install_guard:
         if running():
             return
+        if settings.get("family") in LOCKED_BLOOD_FAMILIES:
+            msg = "Locked Until Update: Blood Awakening mechanics changed. Select another macro."
+            log(msg)
+            ev.put(("now", "Locked Until Update", msg))
+            return
         if _update.get('install_launched') or _update.get('handoff_pending') or _update.get('handoff_uncertain'):
             log('Macro start refused: application update is already installing or needs recovery')
             return
@@ -6718,34 +7236,46 @@ def _retry_watch_worker(stop):
                         # Keep OpenCV and confirm twice on shared frames.
                         leave_hit=image_rc.find_leave_disconnect(frame) is not None
                         kind='leave' if leave_hit else 'reconnect' if hit else None
-                        if (kind is None and settings['reconnect'].get('method')=='image'
-                                and universal_rc.modal_present(frame)):
+                        universal_checked = kind is None and settings['reconnect'].get('method')=='image'
+                        if universal_checked and universal_rc.modal_present(frame):
                             kind='universal'
-                        publish_reconnect_observation(kind,captured_at)
+                        if not stop.is_set():
+                            publish_reconnect_observation(kind,captured_at,
+                                negative_frame=frame if universal_checked and kind is None else None)
                     # Keep Retry verification prioritized near results; slower
                     # while combat animation is active to reduce CPU.
                     retry_scan = _watchdog_scan_retry(n)
                     if state.get('_rc_watch_kind'):
                         retry_scan = False
-                    if frame is not None and retry_scan and state.get('recording_input_active'):
+                    recording_scan=bool(frame is not None and retry_scan and state.get('recording_input_active'))
+                    if recording_scan:
                         rec_hit=recording_guarded_result(frame)
                         found=(*rec_hit,1.) if rec_hit else None
                     else:
                         found = (_retry_watch_match(frame, n) if frame is not None and retry_scan
                                  else None)
-                    if state.get("recording_watch"):
-                        recording_result_observer(frame, found, retry_scan, captured_at)
+                    watch=state.get('recording_watch')
+                    if watch:
+                        recording_result_observer(frame, found, retry_scan, captured_at, guarded=recording_scan)
+                        detector=watch.get('heat_detector')
+                        if detector is not None and frame is not None and watch.get('departed') and not state.get('_rc_watch_kind'):
+                            if watch.get('handoff') or watch.get('terminal_candidate') is not None or (retry_scan and (found or watch.get('chest_streak'))):
+                                watch['heat_sample']=(captured_at,False,None)
+                            else:
+                                hud,heat,_,_=detector.observe_skills(frame,strict_heat=True)
+                                watch['heat_sample']=(captured_at,hud,heat)
                     # Same watchdog acquisition, no extra captures or matching.
                     if not stop.is_set() and (reward_window or found is not None):
                         submit_reward_capture(reward_context, frame)
                     if (frame is not None and retry_scan and not stop.is_set()
-                            and settings["family"] == "Female Raid"):
+                            and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY)):
                         # Freshness is measured from capture, not from the end
                         # of a potentially slow matcher. A fault cannot extend it.
                         state["female_exact_retry_at"] = captured_at
                 except Exception as e:  # screenshot interruptions should never stop the real macro
                     if not stop.is_set():
                         state.pop("female_exact_retry_at", None)
+                        state.pop("_rc_negative_frame", None)
                     if n % 20 == 0:
                         log(f"Retry watchdog temporarily unable to read screen: {type(e).__name__}")
                     seen, consecutive = None, 0
@@ -6789,6 +7319,7 @@ def stop_retry_watchdog():
     _retry_watch_stop = None
     _retry_watch_thread = None
     state.pop("female_exact_retry_at", None)
+    state.pop("_rc_negative_frame", None)
     with _retry_watch_lock:
         _retry_watch_hit = None
     _reset_shared_scan()
@@ -7279,6 +7810,8 @@ def start_modifier_test(mode, selected, start_after=False):
 def start_reconnect_test(from_screen, start_after=False):
     """Manual Windows test using production entry/step gates; no combat or accounting."""
     global worker
+    if start_after and settings["family"] in LOCKED_BLOOD_FAMILIES:
+        raise image_rc.ReconnectError("Locked Until Update: selected Blood Awakening macro")
     if from_screen not in ('game_page','slot'):
         raise image_rc.ReconnectError('Choose Game Page or Slot A')
     with _update_install_guard:
@@ -7326,7 +7859,7 @@ def start_reconnect_test(from_screen, start_after=False):
                     if settings['family']=='Female Raid' or custom_native_meta().get('native_profile')=='female':
                         _female_buff_hud=BuffHUD({k:load_template('buff_'+k+'.png') for k in BUFF_TEMPLATE_NAMES})
                     if settings['family'] in COLOSSAL_RAIDS or custom_native_meta().get('native_profile')=='attack':
-                        _attack_start_template=load_quality_templates(ATTACK_START_FILE)
+                        _attack_start_template=load_quality_templates(ATTACK_BLOOD_START_FILE if settings["family"] == ATTACK_BLOOD_KEY else ATTACK_START_FILE)
                 if not image_reconnect_rejoin('Manual reconnect test',test_from=from_screen,test_start=start_after):
                     raise image_rc.ReconnectError('Reconnect test did not finish')
                 success=True
@@ -7704,7 +8237,7 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
             if destination=='mission':
                 return bool(_start_template and find_quality_template(frame,_start_template,START_THRESHOLD))
             if any(raid_skip_observation(frame)):return True
-            return female_human_ready(frame) if destination=='female' else attack_titan_start_icon_visible(frame)
+            return recording_profile_ready(frame,native) if custom_recording_meta() else (female_human_ready(frame) if destination=='female' else attack_titan_start_icon_visible(frame))
         rec_meta=custom_recording_meta()
         if rec_meta:
             origin=rec_meta.get('recording_start','result')
@@ -7712,8 +8245,8 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
             if origin=='result':
                 # Rejoin is confirmed at the first raid marker; recovery then
                 # waits for a new terminal screen without combat or Retry input.
-                return bool(recording_guarded_result(frame) or female_human_ready(frame) or raid_skip_observation(frame)[0] or legacy_raid_skip(frame))
-            return female_human_ready(frame) and not recording_result_heading(frame)
+                return bool(recording_guarded_result(frame) or recording_profile_ready(frame,rec_meta.get('native_profile','female')) or raid_skip_observation(frame)[0] or legacy_raid_skip(frame))
+            return recording_profile_ready(frame,rec_meta.get('native_profile','female')) and not recording_result_heading(frame)
         if native in ('female','attack','mission'):
             if native in ('female','attack') and custom_native_skip(frame,during_reconnect=True):return False
             return custom_profile_ready(frame,native)
@@ -7909,11 +8442,12 @@ _rc_watch_hit = 0.0
 _rc_watch_lock = threading.Lock()
 
 
-def publish_reconnect_observation(kind,captured_at):
+def publish_reconnect_observation(kind,captured_at,negative_frame=None):
     """Discard frames captured before a completed image reconnect."""
     global _rc_watch_hit
     with _rc_watch_lock:
         if captured_at < state.get('_rc_accept_after',0.):return
+        state['_rc_negative_frame'] = (captured_at, negative_frame) if kind is None and negative_frame is not None else None
         previous=state.get('_rc_watch_kind')
         count=(state.get('_rc_watch_count',0)+1 if kind is not None and kind==previous else 1 if kind else 0)
         state['_rc_watch_kind']=kind
@@ -7929,6 +8463,7 @@ def rearm_image_reconnect():
         state['_rc_accept_after']=time.monotonic()
         state['_rc_watch_count']=0
         state['_rc_watch_kind']=None
+        state.pop('_rc_negative_frame',None)
         _rc_watch_hit=0.
     state['rc_next']=time.time()+RECONNECT_CHECK_INTERVAL
 
@@ -7946,6 +8481,7 @@ def start_reconnect_watchdog():
     with _rc_watch_lock:_rc_watch_hit=0.0
     state['_rc_watch_count']=0
     state['_rc_watch_kind']=None
+    state.pop('_rc_negative_frame',None)
     if _disconnect_template is not None:
         log('Reconnect Watchdog ON (shared passive screenshot engine)')
 
@@ -7955,7 +8491,34 @@ def stop_reconnect_watchdog():
     with _rc_watch_lock:_rc_watch_hit=0.0
     state['_rc_watch_count']=0
     state['_rc_watch_kind']=None
+    state.pop('_rc_negative_frame',None)
 
+
+def fresh_negative_disconnect():
+    """Combat-only handoff from the completed passive Universal scan.
+
+    Legacy foreground checks still run. Unknown/stale/changed geometry, a
+    pending positive, an interrupted worker or a new unscanned frame all
+    fall back to the full foreground Universal detector. Never used to click.
+    """
+    if (state.get('mission_t0') is None or state.get('reconnecting') or state.get('paused')
+            or state.get('raid_terminal_wait') or state.get('raid_chest_active')
+            or state.get('retry_processing') or state.get('rescuing')
+            or settings['reconnect'].get('method') != 'image'
+            or _retry_watch_thread is None or not _retry_watch_thread.is_alive()):
+        return False
+    with _rc_watch_lock:
+        proof = state.get('_rc_negative_frame')
+        if state.get('_rc_watch_kind') or not proof:
+            return False
+    stamp, frame = proof
+    if not 0 <= time.monotonic()-stamp <= .9 or stamp < state.get('_rc_accept_after',0.):
+        return False
+    shared = _latest_shared_scan(max_age=.9)
+    if shared is None or shared[0] is not frame:
+        return False
+    with _rc_watch_lock:
+        return state.get('_rc_negative_frame') is proof and not state.get('_rc_watch_kind')
 
 
 def tick(scan_retry=True, *, defer_raid_skip=False):
@@ -7997,7 +8560,8 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
             if (settings['reconnect'].get('method') == 'image' and
                     image_rc.find_scaled_reconnect(frame, _disconnect_template.get('normal'))):
                 raise Disconnected('Scaled Reconnect dialog detected by foreground scan')
-            if (settings['reconnect'].get('method')=='image' and universal_rc.modal_present(frame)):
+            if (settings['reconnect'].get('method')=='image' and not fresh_negative_disconnect()
+                    and universal_rc.modal_present(frame)):
                 raise Disconnected('Universal disconnect detected by foreground scan')
     # Also runs in rescue_clicks and waits that deliberately disable ordinary scans.
     if not state.get("recording_input_active"):
@@ -8026,7 +8590,7 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
         interval = FAST_SCAN_INTERVAL if tv(settings["family"], "fast_mode") else SCAN_INTERVAL
         if time.time() - _last_scan >= interval and not state.get("retry_processing") \
                 and time.monotonic() >= state.get("retry_guard_until", 0.0):
-            if defer_raid_skip and settings["family"] == "Female Raid":
+            if defer_raid_skip and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY):
                 scan_for_retry(fast_screening=True)
             else:
                 scan_for_retry()  # full scanner stays as a fallback and handles Grab detection
@@ -8047,9 +8611,11 @@ def tap(key):
     # In native Female combat the outer loop already checks stop/retry/
     # disconnect/failsafe. Do not hold a toggle key down through an expensive
     # screenshot/matcher inside wait(). Keep ordinary tap semantics elsewhere.
-    fast_raid_key = (settings["family"] == "Female Raid"
+    fast_raid_key = ((settings["family"] == "Female Raid"
                      and (key in (KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)
-                          or (tv("Female Raid", "buff_before_shift") and key in (KEY_GRAB, KEY_ABILITY_1ST)))
+                          or (tv("Female Raid", "buff_before_shift") and key in (KEY_GRAB, KEY_ABILITY_1ST))))
+                     or (settings["family"] == ATTACK_BLOOD_KEY and key in (KEY_ABILITY_1ST, KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)))
+    fast_raid_key = (fast_raid_key
                      and not any(state.get(k) for k in ("reconnecting", "rescuing",
                                  "retry_processing", "raid_chest_active", "raid_terminal_wait")))
     if fast_raid_key and (state.get("quit") or state.get("paused")):
@@ -8119,7 +8685,7 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
     Loot is searched only in the central game result area, not the app's own
     counters/HUD on screen edges. Multi-frame scans require two consistent hits;
     fast mode's one saved frame requires a higher confidence score. Result text
-    matching remains unchanged. retry_anchor is the detected Retry button x.
+    matching uses full Raid headings or legacy Mission titles. retry_anchor is the detected Retry button x.
     """
     loot_hits = {}   # kind -> [(center_x, center_y, score, w, h)]
     hybrid_loot_kinds = set()  # Hybrid candidates always require two real frames
@@ -8128,6 +8694,7 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
     loot_max_streak = {}     # source's legacy standard multi-hit rule stays untouched
     loot_sizes = {}
     result_best = {}
+    raid_result = raid_counting() if want_result else False
     fix = bool(settings.get("fix_loot"))
     threshold = max(LOOT_SAFE_THRESHOLD, relax(LOOT_THRESHOLD) -
                     (LOOT_FIX_RELAX if fix else 0.0))
@@ -8215,7 +8782,11 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
                     loot_current_streak[kind] = streak
                     loot_max_streak[kind] = max(loot_max_streak.get(kind, 0), streak)
                     loot_sizes[kind] = size
-        if _result_templates and want_result:
+        if raid_result:
+            hit = _raid_result_detector.classify(screen) if _raid_result_detector is not None else None
+            if hit and (hit[0] not in result_best or hit[1][2] > result_best[hit[0]][2]):
+                result_best[hit[0]] = hit[1]
+        elif _result_templates and want_result:
             mask = gold_mask(screen)
             for kind, tpl in _result_templates.items():
                 th, tw = tpl.shape[:2]
@@ -8234,6 +8805,7 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
     for kind, hits in loot_hits.items():
         best_hit = max(hits, key=lambda x: x[2])
         confirmed_completed = (want_result and 'completed' in result_best
+                               and (not raid_result or len(result_best) == 1)
                                and result_best['completed'][2] >= RESULT_THRESHOLD)
         if ((len(hits) >= required_hits and
              (kind not in hybrid_loot_kinds or loot_max_streak.get(kind, 0) >= 2)) or
@@ -8273,6 +8845,10 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
         log(f"Loot confirmed: {kind} (score {hit[2]:.2f}, "
             f"hits {len(loot_hits[kind])}/{frames})")
 
+    if raid_result:
+        # Conflicting fresh observations are not a win or loss.
+        return loot_found, (next(iter(result_best.items())) if len(result_best) == 1
+                            else ("unknown", None) if result_best else None)
     result = None
     for kind, m in result_best.items():
         if m[2] >= relax(RESULT_THRESHOLD) and (result is None or m[2] > result[1][2]):
@@ -8284,18 +8860,52 @@ def scan_end_screen(quality="normal", want_loot=True, want_result=True,
 def record_result(result, counted=False):
     """Count the mission as completed or failed (if the text was seen). counted=True: the macro
     already added it itself (addwin / addlose)."""
+    if raid_counting():
+        run = state.get("grid_mission", 0)
+        previous = state.get("raid_recorded_result")
+        if previous is not None and previous[0] == run:
+            return previous[1]
+        if not result or result[0] not in ("completed", "failed"):
+            result = None
+        state["raid_recorded_result"] = (run, result)
+        if result is None:
+            log("Result: Unknown (no unambiguous Raid heading)")
+            try:session_history().record("mission_unknown", mission=run)
+            except OSError:pass
+            push_stats()
+            return None
+        # Script declarations do not override Raid screen evidence.
+        counted = False
     if counted:
         push_stats()
-        return
+        return result
     if result is None:
         log("Result: not detected")
     else:
         kind = result[0]
         counters()[1][kind] += 1
-        try:session_history().record('mission_completed' if kind=='completed' else 'mission_failed')
+        try:session_history().record('mission_completed' if kind=='completed' else 'mission_failed', **({"mission": run} if raid_counting() else {}))
         except OSError:pass
         log(f"Result: {kind.capitalize()}")
     push_stats()
+    return result
+
+
+def record_retry_loot(found):
+    """Record native Retry loot once per raid; leave manual trackloot alone."""
+    if raid_counting():
+        run = state.get("grid_mission", 0)
+        previous_run, seen = state.get("raid_loot_recorded_run", (None, set()))
+        if previous_run != run:
+            seen = set()
+        new = {k: v for k, v in found.items() if k not in seen}
+        if found and not new:
+            return
+        if not found and previous_run == run:
+            return
+        state["raid_loot_recorded_run"] = (run, seen | set(new))
+        found = new
+    record_loot(found)
 
 
 def record_loot(found):
@@ -8338,7 +8948,7 @@ def recover_retry_while_waiting(found):
             _retry_watch_hit = None
         click_at(x, y, int(tw * _scale), int(th * _scale))
         state["retry_guard_until"] = time.monotonic() + AFTER_CLICK_DELAY + RETRY_GUARD_EXTRA
-        if settings["family"] != "Female Raid":
+        if settings["family"] not in ("Female Raid", ATTACK_BLOOD_KEY):
             hands_off_wait(AFTER_CLICK_DELAY)
             wait_for_icon_gone()
     finally:
@@ -8358,14 +8968,20 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
     raid = raid_counting()
     attack_mode = settings["family"] in COLOSSAL_RAIDS
     female = settings["family"] == "Female Raid"
-    start_note = "Looking for Black Flare (Skill 1)" if female else "Looking for acoustic_shells.png (Skill 2)" if attack_mode else ("Looking for the skip button / raid_start.png" if raid else "Looking for the ability 2 icon")
+    continuous = female or settings["family"] == ATTACK_BLOOD_KEY
+    start_note = "Looking for Black Flare (Skill 1)" if female else "Looking for Flash Bang (Skill 2)" if settings["family"] == ATTACK_BLOOD_KEY else "Looking for acoustic_shells.png (Skill 2)" if attack_mode else ("Looking for the skip button / raid_start.png" if raid else "Looking for the ability 2 icon")
     show("Waiting for the raid" if raid else "Waiting for the mission", start_note)
     log("Waiting for the raid: " + start_note if raid else "Waiting for the mission to start")
     background_wait_since = None
     background_warned = False
-    while True:
+    attack_clear_seen = False
+    attack_blood = settings["family"] == ATTACK_BLOOD_KEY
+    def poll_wait(*, priority=False):
+        nonlocal attack_clear_seen
         try:
-            if female:
+            if attack_blood and priority:
+                tick(scan_retry=False)
+            elif continuous:
                 tick(scan_retry=scan_retry, defer_raid_skip=True)
             else:
                 tick(scan_retry=scan_retry)
@@ -8373,6 +8989,11 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             if not after_retry:
                 raise
             recover_retry_while_waiting(found)
+            attack_clear_seen = False
+            return False
+        return True
+    while True:
+        if not poll_wait(priority=True):
             continue
         if state["manual_start"]:
             state["manual_start"] = False
@@ -8399,10 +9020,25 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             background_warned = False
         fast = tv(settings["family"], "fast_mode")
         # Suppress stale HUD icons during the transition from result screen to the next raid.
-        if not female and after_retry and time.monotonic() < state.get("retry_guard_until", 0.0):
+        if settings["family"] == ATTACK_BLOOD_KEY and after_retry and not attack_clear_seen:
+            frame = grab_screen()
+            # Only release the stale-HUD guard early after a verified HUD disappearance
+            # or visible Skip. Keep the native timeout if all captures still show old HUD.
+            if attack_titan_skip_visible(frame, auto_skip=True):
+                attack_clear_seen = True
+                poll_wait()
+                continue
+            if attack_blood_hud().locate(frame) is None:
+                attack_clear_seen = True
+                poll_wait()
+                continue
+            if time.monotonic() < state.get("retry_guard_until", 0.0):
+                poll_wait()
+                continue
+        elif not continuous and after_retry and time.monotonic() < state.get("retry_guard_until", 0.0):
             time.sleep(0.1)
             continue
-        if (raid_start_ready(grab_screen(), continuous=True) if female else start_marker_visible()):
+        if (raid_start_ready(grab_screen(), continuous=True) if continuous else start_marker_visible()):
             if raid:
                 log(f"{FAMILY_LABELS[settings['family']]}: {start_note.removeprefix('Looking for ')} detected" if attack_mode else "Raid started (skip button or raid_start.png seen)")
                 return
@@ -8410,7 +9046,11 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             if not fast:
                 wait(START_SETTLE_DELAY, scan=False)    # fast mode: not a moment is wasted
             return
-        if not female:
+        if attack_blood:
+            # Skip has already been examined (and pressed if verified) on this
+            # fresh frame. Native exact Retry/recovery remains in the loop.
+            poll_wait()
+        if not continuous:
             time.sleep(FAST_START_POLL if fast else 0.2)
 
 
@@ -8645,7 +9285,8 @@ def shift_sequence(fam=None):
 
 
 # ---------------------------- the routine -------------------------------
-from raid_vision import locate as locate_raid_control, locate_skip, ColossalHUD, locate_chest_button, locate_raid_fast
+from raid_vision import locate as locate_raid_control, locate_skip, ColossalHUD, locate_chest_button, locate_raid_fast, AttackBloodSkipScanner
+_attack_blood_skip_scanner = AttackBloodSkipScanner()
 from thebums_buff import BUFF_TEMPLATE_NAMES, BuffHUD, BuffSequence
 from thebums_multires_raid import SupplementalRaidControls
 
@@ -8666,15 +9307,42 @@ def raid_skip_visible():
     return raid_find("skip", grab_screen()) is not None
 
 
+_attack_blood_detector = None
+_attack_blood_template_ref = None
+
+
+def attack_blood_hud():
+    global _attack_blood_detector, _attack_blood_template_ref
+    if _attack_blood_detector is None or _attack_blood_template_ref is not _attack_start_template:
+        from thebums_attack_blood import AttackBloodHUD
+        from thebums_buff import BuffHUD
+        stable = BuffHUD({name: load_template("buff_" + name + ".png")
+                          for name in ("anchor5", "key3", "key4")})
+        _attack_blood_detector = AttackBloodHUD(
+            (_attack_start_template or {}).get("normal", next(iter((_attack_start_template or {}).values()), None)),
+            stable.templates["anchor5"], load_template("attack_blood_meteoric_rain.png"),
+            None, stable_hud=stable, alternate_flash=load_template("attack_blood_flash_new.png"))
+        _attack_blood_template_ref = _attack_start_template
+    return _attack_blood_detector
+
+
 def attack_titan_start_icon_visible(frame):
     """Match the family-specific start icon inside the skill-bar HUD.
 
     Female Raid now uses Black Flare (Skill 1) as the shared raid-entry
     marker whether Buff before Shift is enabled or not. Other colossal
-    routes keep the Acoustic Shells detector.
+    routes use Acoustic Shells (Fritz) or the slot-local Flash Bang detector (Blood).
     """
     if settings["family"] == "Female Raid":
         return female_human_ready(frame)
+    if settings["family"] == ATTACK_BLOOD_KEY:
+        hud = attack_blood_hud()
+        ready = hud.flash_ready(frame)
+        now = time.monotonic()
+        if not ready and now - state.get("attack_blood_entry_debug_at", -100.) >= 5.:
+            state["attack_blood_entry_debug_at"] = now
+            log("Attack Blood HUD: " + hud.entry_detail)
+        return ready
     templates = _attack_start_template or {}
     if not templates:
         return False
@@ -8709,11 +9377,11 @@ def female_human_ready(frame):
 
 def raid_start_ready(frame, reconnect=False, continuous=False):
     """Shared normal/reconnect raid gate; only the post-START callback may skip here."""
-    if continuous and settings["family"] == "Female Raid":
+    if continuous and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY):
         # Scan both controls every captured frame. Only run the costly Retry
         # overlay guard when there is positive evidence that could send input.
         strong, weak = raid_skip_observation(frame)
-        acoustic = not (strong or weak) and female_human_ready(frame)
+        acoustic = not (strong or weak) and (female_human_ready(frame) if settings["family"] == "Female Raid" else attack_titan_start_icon_visible(frame))
         if not (strong or weak or acoustic):
             _attack_skip["streak"] = 0
             return False
@@ -8901,6 +9569,16 @@ def raid_terminal_heading(frame):
                 score = float(cv2.matchTemplate(mask, scaled, cv2.TM_CCOEFF_NORMED).max())
                 if score >= best[0]:
                     best = (score, kind)
+    # Suffix matching remains a cheap terminal safety gate, never a Raid
+    # outcome decision. Strict full heading is used only on a candidate.
+    detector = globals().get("_raid_result_detector")
+    if detector is not None:
+        if best[1] or detector.maybe_retreat_failed(frame):
+            hit = detector.classify(frame)
+            if hit:
+                return hit[0]
+            # A coarse candidate alone cannot declare a terminal outcome.
+            return "unknown" if best[1] else None
     return best[1]
 
 
@@ -9207,7 +9885,7 @@ def attack_titan_auto_skip(frame=None, observation=None):
     if _attack_skip["busy"] or not tv(settings["family"], "auto_skip_cutscene"):
         return False
     now = time.monotonic()
-    continuous = settings["family"] == "Female Raid" and observation is not None
+    continuous = settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY) and observation is not None
     if not continuous and now < _attack_skip["next_scan"]:
         return False
     _attack_skip["next_scan"] = now + .075
@@ -9260,6 +9938,17 @@ def supplemental_raid_match(frame, name, *, side=None):
 
 def raid_skip_observation(frame):
     # Preserve the exact v1.5.1 strong/weak decision, including debounce.
+    scanner = globals().get("_attack_blood_skip_scanner")
+    if scanner is not None and settings["family"] == ATTACK_BLOOD_KEY:
+        scanner.begin(frame)
+        try:
+            strong = raid_skip_text(frame)
+            weak = not strong and legacy_raid_skip(frame)
+        finally:
+            scanner.end()
+        if not strong and not weak:
+            strong = supplemental_raid_match(frame, "skip")
+        return strong, weak
     strong = raid_skip_text(frame)
     weak = not strong and legacy_raid_skip(frame)
     if not strong and not weak:
@@ -9267,6 +9956,8 @@ def raid_skip_observation(frame):
     return strong, weak
 
 def raid_skip_text(frame):
+    if settings["family"] == ATTACK_BLOOD_KEY:
+        return _attack_blood_skip_scanner.match(frame, _raid_templates.get("skip_text", {}), .89)
     matcher = locate_raid_fast if settings["family"] == "Female Raid" else locate_skip
     return matcher(frame, _raid_templates.get("skip_text", {}),
                                (.65, .68, 1., 1.), .89,
@@ -9274,6 +9965,8 @@ def raid_skip_text(frame):
 
 
 def legacy_raid_skip(frame):
+    if settings["family"] == ATTACK_BLOOD_KEY:
+        return _attack_blood_skip_scanner.match(frame, _raid_templates.get("skip", {}), .84) is not None
     matcher = locate_raid_fast if settings["family"] == "Female Raid" else locate_skip
     return matcher(frame, _raid_templates.get("skip", {}),
                                (.65, .68, 1., 1.), .84,
@@ -9542,7 +10235,7 @@ def resume_visible_raid_chest():
         state['raid_chest_active'] = False
 
 
-def check_colossal_chest(frame=None, *, fast=False):
+def check_colossal_chest(frame=None, *, fast=False, quick_only=False):
     kind = "finish" if settings["family"] == "Female Raid" else "attack_finish"
     if kind == "finish":
         frame = grab_screen() if frame is None else frame
@@ -9557,6 +10250,16 @@ def check_colossal_chest(frame=None, *, fast=False):
                     return
         match = female_finish_button(frame)
     else:
+        if fast and settings["family"] == ATTACK_BLOOD_KEY:
+            frame = grab_screen() if frame is None else frame
+            candidate = locate_raid_fast(frame, _raid_templates.get("attack_finish", {}),
+                                         (.10,.48,.90,1.), ATTACK_FINISH_THRESHOLD-.08)
+            if not candidate and (quick_only or not supplemental_raid_match(frame, "attack_finish")):
+                # Retain exact native Finish recognition periodically, including user overrides.
+                now = time.monotonic()
+                if quick_only or now - state.get("attack_blood_full_chest_at", -100.) < .5:
+                    return
+                state["attack_blood_full_chest_at"] = now
         match = attack_titan_picture(kind, frame)
     if match:
         raise AttackTitanChestFound(match)
@@ -9565,9 +10268,17 @@ def check_colossal_chest(frame=None, *, fast=False):
 def attack_titan_wait(seconds, check_finish=True):
     end = time.monotonic() + max(0.0, float(seconds))
     while True:
-        tick()
-        if check_finish:
-            check_colossal_chest()
+        if settings["family"] == ATTACK_BLOOD_KEY:
+            tick(scan_retry=False)
+            frame = grab_screen()
+            attack_titan_skip_visible(frame, auto_skip=True)
+            tick(defer_raid_skip=True)
+            if check_finish:
+                check_colossal_chest(frame, fast=True)
+        else:
+            tick()
+            if check_finish:
+                check_colossal_chest()
         remaining = end - time.monotonic()
         if remaining <= 0:
             return
@@ -9582,9 +10293,14 @@ def attack_titan_directional_dash(key, name):
     An extra global cooldown here would silently override those timings.
     """
     tick(scan_retry=False)
-    if attack_titan_picture("attack_finish"):
+    if settings["family"] == ATTACK_BLOOD_KEY:
+        # Same native double tap as Fritz, without its unbounded full-screen
+        # Finish search before each dash. A positive candidate still verifies.
+        frame = grab_screen()
+        check_colossal_chest(frame, fast=True, quick_only=attack_blood_hud().locate(frame) is not None)
+    elif attack_titan_picture("attack_finish"):
         raise AttackTitanChestFound
-    log(f"Attack Titan Fritz: {name}: {key.upper()} + {key.upper()}")
+    log(f"Attack Titan: {name}: {key.upper()} + {key.upper()}")
     show("Directional Dash", f"{name}: {key.upper()} + {key.upper()}")
     double_tap(key)
 
@@ -9705,11 +10421,13 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
     t = lambda k: tv(settings["family"], k)
     detector = detector or ColossalHUD(_raid_templates, t("heatwave_threshold"))
     female = settings["family"] == "Female Raid"
+    attack_blood = not female and settings["family"] == ATTACK_BLOOD_KEY
+    continuous = female or attack_blood
     from scan_stage_timings import ScanStageTimings
     stages = ScanStageTimings(enabled=female)
     timed = stages.call
     intervals = ({"5": 0., "3": .75} if female else
-                 {slot: t("skill" + slot + "_interval") for slot in ("5", "3", "1")})
+                 {slot: t("skill" + slot + "_interval") for slot in (("5", "3") if attack_blood else ("5", "3", "1"))})
     scheduler = BloodSkillScheduler(
         intervals, time.monotonic(), stable_for=t("heatwave_confirm"), min_frames=2,
         female_strict=female, female_visual_three=female, female_heat_lock=40. if female else 0.,
@@ -9717,13 +10435,13 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
         female_repeat_ack_frames=2 if female else 1,
         female_ack_ready_gap=3. if female else 1.,
         female_ack_window=6. if female else None,
-        action_gap=.04 if female else .12)
+        action_gap=.04 if continuous else .12, enable_skill1=not attack_blood, visual_three=attack_blood)
     keys = {"4": KEY_ABILITY_3RD, "5": KEY_ABILITY_LAST,
             "3": KEY_ABILITY_2ND}
-    if not female:
+    if not continuous:
         keys["1"] = KEY_GRAB
     log("Colossal Titan: priority 4 > 3 > 5; first Heatwave confirmed before other skills; 40s lock; Skill 1 disabled"
-        if female else "Colossal Titan: priority 4 > 5 > 3 > 1; slot-local HUD confirmation")
+        if female else "Colossal Titan: priority 4 > 5 > 3; Skill 1 disabled" if attack_blood else "Colossal Titan: priority 4 > 5 > 3 > 1; slot-local HUD confirmation")
     last_diagnostic = None
     last_diagnostic_at = -100.
     last_capture_at = None
@@ -9737,7 +10455,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
         if first_frame is not None:
             frame, first_frame = first_frame, None
         else:
-            timed("tick", tick, defer_raid_skip=True) if female else tick()
+            timed("tick", tick, defer_raid_skip=True) if continuous else tick()
             frame = timed("capture", grab_screen)
         if pulse_key:
             move_frame_at = time.monotonic()
@@ -9751,21 +10469,25 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                     log("Female Raid scan stage timing: " + stages.report(reset=True))
             last_capture_at = captured_at
             stages.expire_if_old()
-        cutscene = (timed("skip", attack_titan_skip_visible, frame, auto_skip=True) if female
+        cutscene = (timed("skip", attack_titan_skip_visible, frame, auto_skip=True) if continuous
                     else attack_titan_skip_visible(frame))
         now = time.monotonic()
         if cutscene or (not female and now - _attack_skip.get("last_seen", -100.) < .35):
             if female and last_diagnostic != "cutscene":
                 log("Female Raid HUD: cutscene; suspending combat and invalidating pending observations")
                 last_diagnostic = "cutscene"
+            if female and cutscene:
+                scheduler.mark_cutscene()
             scheduler.observe(now, hud=False)
             if scheduler.last_event:
                 log(scheduler.last_event)
-            if not female:
+            if not continuous:
                 time.sleep(.01)
             continue
         if female:
             hud, heat, seismic, skill3 = timed("hud", detector.observe_skills, frame)
+        elif attack_blood:
+            hud, heat, seismic, skill3 = timed("hud", detector.observe_skills, frame, strict_heat=False)
         else:
             hud, heat, seismic = timed("hud", detector.observe, frame)
             skill3 = None
@@ -9774,9 +10496,15 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             if (diagnostic != last_diagnostic and now - last_diagnostic_at >= 2.
                     or now - last_diagnostic_at >= 10.):
                 log(f"Female Raid HUD: form={hud}; Heatwave={heat}; Seismic={seismic}; "
-                    f"Skill3={skill3}; stage={scheduler.stage}; "
+                    f"Skill3={skill3}; stage={scheduler.stage}; post-skip={scheduler.post_cutscene_pending}; "
                     f"lock remaining={max(0., scheduler.female_heat_unlock_at-now):.1f}s; "
                     f"confirmed activations={scheduler.confirmed_activations}")
+                last_diagnostic, last_diagnostic_at = diagnostic, now
+        if attack_blood:
+            diagnostic = (hud, heat, seismic, skill3, scheduler.stage)
+            if ((diagnostic != last_diagnostic and now - last_diagnostic_at >= 2.)
+                    or now - last_diagnostic_at >= 10.):
+                log(f"Attack Blood HUD: form={hud}; Heatwave={heat}; Seismic={seismic}; Skill3={skill3}; stage={scheduler.stage}")
                 last_diagnostic, last_diagnostic_at = diagnostic, now
         # Check the chest panel on HUD loss and again before every key;
         # a chest overlay must never receive a combat input.
@@ -9795,6 +10523,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             seismic = None
         elif not female and detector.templates['seismic_local'] is not None:
             seismic = seismic is True
+        resuming_combat = female and scheduler.post_cutscene_pending
         slot = scheduler.observe(time.monotonic(), hud=hud, heatwave=heat, seismic=seismic, skill3=skill3,
                                  observed_at=captured_at if female else None)
         if scheduler.last_event:
@@ -9807,6 +10536,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                 retry_capture_at = time.monotonic()
                 retry_hud, retry_heat, _, _ = timed("ack_hud", detector.observe_skills, retry_frame)
                 if timed("ack_skip", attack_titan_skip_visible, retry_frame):
+                    scheduler.mark_cutscene()
                     retry_hud = False
                 timed("chest", check_colossal_chest, retry_frame, fast=retry_hud)
                 scheduler.observe_female_heat_ack(time.monotonic(), hud=retry_hud, heatwave=retry_heat,
@@ -9818,19 +10548,21 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                         or time.monotonic() - retry_capture_at > .5):
                     continue
             else:
-                if female:
+                if continuous:
                     timed("chest", check_colossal_chest, frame, fast=hud)
                 else:
                     check_colossal_chest(frame)
+            if resuming_combat and not (slot == "4" and scheduler.stage == "await_first_dark") and time.monotonic()-captured_at > .5:
+                continue  # expired observation: reacquire instead of sending a stale skill
             if slot == "4":
                 log("Heatwave: sending Skill 4; waiting for confirmed cooldown")
             elif slot == "5" and seismic is not None:
                 log("Seismic Shock: sending Skill 5 on ready icon")
-            elif female:
-                log(f"Female Raid: sending Skill {slot} (verified ready icon)")
+            elif continuous:
+                log(f"{'Female Raid' if female else 'Attack Blood'}: sending Skill {slot} (verified ready icon)")
             delivered = timed("input", tap, keys[slot])
-            if female and delivered is False:
-                log(f"Female Raid: Skill {slot} input reported failure; no new activation recorded")
+            if continuous and delivered is False:
+                log(f"Colossal Raid: Skill {slot} input reported failure; no new activation recorded")
                 continue
             scheduler.sent(slot, time.monotonic())
             if female and slot == '4':
@@ -9850,6 +10582,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
                     ack_capture_at = time.monotonic()
                     ack_hud, ack_heat, _, _ = timed("ack_hud", detector.observe_skills, ack_frame)
                     if timed("ack_skip", attack_titan_skip_visible, ack_frame):
+                        scheduler.mark_cutscene()
                         ack_hud = False
                     confirmed = scheduler.observe_female_heat_ack(
                         time.monotonic(), hud=ack_hud, heatwave=ack_heat, observed_at=ack_capture_at)
@@ -9863,10 +10596,10 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             t0 = state.get('mission_t0')
             if (t0 is None or time.time() - t0 <= mission_timeout()) and time.monotonic() - move_frame_at <= .5:
                 if not slot:
-                    timed("chest", check_colossal_chest, frame, fast=female)
+                    timed("chest", check_colossal_chest, frame, fast=continuous)
                 if time.monotonic() - move_frame_at <= .5:
                     next_move = timed("movement", shifted_movement_pulse, pulse_key, next_move)
-        if not female:
+        if not continuous:
             time.sleep(.045)
 
 
@@ -9905,6 +10638,8 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
     t = lambda k: tv(settings["family"], k)
     sightings, presses, next_press = 0, 0, 0.
     female = settings["family"] == "Female Raid"
+    attack_blood = not female and settings["family"] == ATTACK_BLOOD_KEY
+    continuous = female or attack_blood
     from scan_stage_timings import ScanStageTimings
     stages = ScanStageTimings(enabled=female)
     timed = stages.call
@@ -9917,7 +10652,10 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
     log("Female Raid: continuous Shift HUD scan; no timed scan batches" if female else
         "Blood Awakening: confirming Colossal from form HUD (slots 2/3)")
     while True:
-        timed("tick", tick, defer_raid_skip=True) if female else tick()
+        if attack_blood and not presses and not sightings:
+            timed("tick", tick, scan_retry=False)
+        else:
+            timed("tick", tick, defer_raid_skip=True) if continuous else tick()
         frame = timed("capture", grab_screen)
         if female:
             captured_at = time.monotonic()
@@ -9931,9 +10669,11 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
                     log("Female Raid scan stage timing: " + stages.report(reset=True))
             last_capture_at = captured_at
             stages.expire_if_old()
-        if (timed("skip", attack_titan_skip_visible, frame, auto_skip=True) if female else attack_titan_skip_visible(frame)):
+        if (timed("skip", attack_titan_skip_visible, frame, auto_skip=True) if continuous else attack_titan_skip_visible(frame)):
             sightings = 0
-            if not female:
+            if attack_blood and not presses:
+                tick(defer_raid_skip=True)
+            if not continuous:
                 time.sleep(.045)
             continue
         # Reuse a negative Acoustic observation of this exact frame below.
@@ -9949,6 +10689,17 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
                 "Female Raid: Skill 5 Shift sent immediately on verified Black Flare")
             next_press = time.monotonic() + float(t("shift_spam_interval"))
             continue
+        if attack_blood and not presses and attack_blood_hud().locate(frame) is not None:
+            # The caller has already confirmed Meteoric Rain. Do not search the whole
+            # Colossal HUD before sending the very first Shift on human form.
+            timed("chest", check_colossal_chest, frame, fast=True, quick_only=True)
+            if timed("input", tap, KEY_ABILITY_LAST) is not False:
+                presses += 1
+                log("Attack Blood: immediate Skill 5 after verified Meteoric Rain")
+                next_press = time.monotonic() + float(t("shift_spam_interval"))
+            else:
+                tick(defer_raid_skip=True)
+            continue
         hud, heat, _ = timed("hud", detector.observe, frame)
         if hud:
             sightings += 1
@@ -9957,7 +10708,7 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
                 return frame
             # No chest scan, sleep-heavy wait or another Shift key between
             # positive form sightings. Keep tick's stop/retry monitoring.
-            if not female:
+            if not continuous:
                 time.sleep(.035)
             continue
         sightings = 0
@@ -9967,7 +10718,11 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
         human_ready = (acoustic_ready if acoustic_checked else
                        (bool(buff_hud.locate(frame)) if buff_hud is not None else
                         timed("acoustic", attack_titan_start_icon_visible, frame))) if female else True
-        if female:
+        if attack_blood:
+            human_ready = attack_blood_hud().locate(frame) is not None
+            if not presses:
+                tick(defer_raid_skip=True)
+        if continuous:
             # No combat input on unknown HUD. Screen chest candidates each
             # frame, retain periodic full recognition on animation/HUD loss.
             full = not human_ready and now >= next_full_chest
@@ -9990,7 +10745,7 @@ def blood_shift_until_confirmed(detector, buff_hud=None):
             else:
                 log("Shift still unconfirmed; waiting for Colossal HUD; Retry monitored")
             status_at = now + (5. if female else 20.)
-        if not female:
+        if not continuous:
             time.sleep(.045)
 
 
@@ -10131,6 +10886,80 @@ def female_buff_before_shift():
     # Continue directly to the native Shift confirmation loop.
 
 
+def attack_blood_opening():
+    """Wait after entry, one native Right Dash, Flash Bang; verified Meteoric Rain permits Shift."""
+    t = lambda k: tv(ATTACK_BLOOD_KEY, k)
+    hud = attack_blood_hud()
+    while True:
+        tick(scan_retry=False)
+        frame = grab_screen()
+        if attack_titan_skip_visible(frame, auto_skip=True):
+            tick(defer_raid_skip=True)
+            continue
+        ready = hud.flash_ready(frame)
+        check_colossal_chest(frame, fast=True, quick_only=ready)
+        if ready:
+            break
+        tick(defer_raid_skip=True)
+    raid_phase(0, "Entry wait", f"{t('raid_entry_wait'):g}s after verified Raid entry")
+    log(f"Attack Blood: waiting {t('raid_entry_wait'):g}s after Raid entry")
+    if t("raid_entry_wait") > 0:
+        attack_titan_wait(t("raid_entry_wait"))
+    raid_phase(0, "Right Dash", "One native D-D (Fritz)")
+    attack_titan_directional_dash(KEY_STRAFE_D, "Right Dash 1/1")
+    raid_phase(0, "Flash Bang", "Skill 2")
+    tick(scan_retry=False)
+    tap(KEY_ABILITY_1ST)
+    if t("flash_to_chaos_delay") > 0:
+        attack_titan_wait(t("flash_to_chaos_delay"))
+    raid_phase(1, "Meteoric Rain", "Skill 4; verify fresh cooldown before Shift")
+    sent_at = None
+    hits = 0
+    last_hit = None
+    last_debug = -100.
+    while True:
+        # Like Female's immediate Heatwave ACK: prioritize fresh frames in a
+        # bounded 350ms burst, never insert a broad negative Finish search.
+        # Passive Retry, disconnect, Stop and extra failsafe remain active.
+        burst = sent_at is not None and time.monotonic() - sent_at < .35
+        tick(scan_retry=False)
+        frame = grab_screen()
+        captured = time.monotonic()
+        if attack_titan_skip_visible(frame, auto_skip=True):
+            hits, last_hit = 0, None
+            tick(defer_raid_skip=True)
+            continue
+        status = hud.chaos_state(frame)
+        # Positive, post-cast cooldown observations do not send any input.
+        # Check Finish at the next action boundary, not between ACK frames.
+        positive_ack = status == "cooldown" and sent_at is not None and captured > sent_at
+        cast_due = status == "ready" and (sent_at is None or captured - sent_at >= .75)
+        if not positive_ack:
+            check_colossal_chest(frame, fast=True, quick_only=cast_due or (burst and status is not None))
+        if status is None and captured - last_debug >= 2.:
+            log("Attack Blood: Meteoric Rain HUD unknown; waiting for positive cooldown")
+            last_debug = captured
+        if status == "ready":
+            hits, last_hit = 0, None
+            if cast_due:
+                if tap(KEY_ABILITY_3RD) is not False:
+                    sent_at = time.monotonic()
+                    continue  # immediate fresh ACK capture, before full Retry/Finish scans
+        elif status == "cooldown" and sent_at is not None and captured > sent_at:
+            hits = hits + 1 if last_hit is not None and 0 < captured - last_hit <= 1.0 else 1
+            last_hit = captured
+            if hits >= 2:
+                log(f"Attack Blood: Meteoric Rain cooldown CONFIRMED on two fresh HUD frames; Shift permitted ({(captured-sent_at)*1000:.0f}ms after input)")
+                return
+            # Even when the first ACK arrives after the initial burst, take
+            # its second fresh sample immediately, still with passive guards.
+            continue
+        else:
+            hits, last_hit = 0, None
+        if not burst or status is None:
+            tick(defer_raid_skip=True)
+
+
 def attack_titan_blood_routine():
     """Blood Awakening raid openings share the verified Shift and Heatwave loop."""
     fam = settings["family"]
@@ -10138,7 +10967,7 @@ def attack_titan_blood_routine():
     female = fam == "Female Raid"
     label = FAMILY_LABELS[fam]
     # Preserve recent Skip sightings across reconnect / normal start handoff.
-    _raid.update(step=-1, title=label, detail="Acoustic Shells opening")
+    _raid.update(step=-1, title=label, detail="Blood Awakening opening")
     log(f"{label}: starting Blood Awakening opening")
     try:
         if female:
@@ -10154,15 +10983,12 @@ def attack_titan_blood_routine():
                 raid_phase(0, "Black Flare", "Immediate Shift; no opening dash or delay")
                 log("Female Raid: immediate Skill 5 Shift on fresh Black Flare HUD")
         else:
-            raid_phase(0, "Acoustic Shells", "Press Skill 2")
-            tap(KEY_ABILITY_1ST)
-            raid_phase(1, "Waiting to Shift", "Wait 1.5 seconds")
-            attack_titan_wait(1.5)
+            attack_blood_opening()
         raid_phase(2, "Colossal Shift", "Skill 5 until Colossal HUD confirms form")
         detector = ColossalHUD(_raid_templates, t("heatwave_threshold"))
         first_frame = (blood_shift_until_confirmed(detector, _female_buff_hud)
                        if female and female_buff_enabled() else blood_shift_until_confirmed(detector))
-        raid_phase(3, "Colossal Titan", "Heatwave > Skill 3 > Seismic Shock" if female else "Heatwave + independent Skills 5, 3, 1")
+        raid_phase(3, "Colossal Titan", "Heatwave > Skill 3 > Seismic Shock" if female else "Heatwave > Seismic Shock > Skill 3")
         blood_colossal_priority(detector, first_frame)
     except AttackTitanChestFound as chest:
         if female:
@@ -10171,6 +10997,9 @@ def attack_titan_blood_routine():
 
 
 def run_mission():
+    if settings["family"] in LOCKED_BLOOD_FAMILIES:
+        log("Locked Until Update: refusing obsolete Blood Awakening routine")
+        raise SystemExit
     state.pop('reward_terminal_mission',None)
     state["grid_mission"] = state.get("grid_mission", 0) + 1
     state["manual_start"] = False   # a mission is running now: forget any leftover F8 press
@@ -10379,8 +11208,11 @@ def _log_overrides():
 def macro_main():
     global _sct, _monitor, _scale, _retry_template, _start_template, _attack_start_template, _grab_template
     global _shiki_ability4_icon, _disconnect_template, _adaptive_run_enabled, _capture_rect, _female_buff_hud
-    global _background_run_enabled, _background_backend, _standard_guard
+    global _background_run_enabled, _background_backend, _standard_guard, _raid_result_detector
     _standard_guard = None
+    for key in ("raid_recorded_result", "raid_loot_recorded_run", "raid_reported_run"):
+        state.pop(key, None)
+    _raid_result_detector = None
     try:
         # In Development: cannot start even if an old configuration toggled the flag.
         _background_run_enabled = False
@@ -10409,9 +11241,9 @@ def macro_main():
                 ('; Buff before Shift enabled (Black Flare / Founder\'s Order)' if female_buff_enabled() else ''))
         if settings["family"] in COLOSSAL_RAIDS or custom_native_meta().get("native_profile")=="attack":
             _attack_skip.update(next_scan=0.0, last_press=-100., last_seen=-100., streak=0, busy=False)
-            _attack_start_template = load_quality_templates(ATTACK_START_FILE)
+            _attack_start_template = load_quality_templates(ATTACK_BLOOD_START_FILE if settings["family"] == ATTACK_BLOOD_KEY else ATTACK_START_FILE)
             if settings["family"] != "Female Raid":
-                log(f"{FAMILY_LABELS.get(settings['family'], 'Custom Macro')}: acoustic_shells.png loaded for raid-start detection")
+                log(f"{FAMILY_LABELS.get(settings['family'], 'Custom Macro')}: {ATTACK_BLOOD_START_FILE if settings['family'] == ATTACK_BLOOD_KEY else ATTACK_START_FILE} loaded for raid-start detection")
         try:
             _shiki_ability4_icon = load_quality_templates(SHIKI_ABILITY4_FILE)
         except FileNotFoundError:
@@ -10442,7 +11274,7 @@ def macro_main():
             log(f"Selected TinyTask Custom Macro: {rec_meta.get('name') or custom_filename(settings['family'])}")
             _disconnect_template={'normal':image_rc.read_shared_template(image_reconnect_folder(),'reconnect')}
             state['recording_recovery_enabled']=recording_reconnect_allowed(rec_meta) and not reconnect_missing()
-            log('Recording: '+('Image Reconnect enabled; restart only at declared origin' if state['recording_recovery_enabled'] else 'passive Disconnect guard; automatic rejoin disabled or incomplete'))
+            log('Recording: '+('Manual one-shot; focus/Stop guards only, no native recovery' if rec_meta.get('recording_start')=='manual' else ('Image Reconnect enabled; restart only at declared origin' if state['recording_recovery_enabled'] else 'passive Disconnect guard; automatic rejoin disabled or incomplete')))
         elif settings["reconnect"]["enabled"] and reconnect_missing():
             log("Reconnect is switched on but not complete for this macro (still needed: "
                 + ", ".join(reconnect_missing()) + ") - it stays of")
@@ -10472,6 +11304,12 @@ def macro_main():
                 _result_templates[kind] = gold_mask(load_template(filename))
             except FileNotFoundError:
                 pass            # a missing picture is not logged
+        if raid_counting():
+            raid_headings = {}
+            for kind, filename in RAID_RESULT_FILES.items():
+                try:raid_headings[kind] = load_template(filename)
+                except FileNotFoundError:log(f"Raid result template missing: {filename}")
+            _raid_result_detector = RaidResultDetector(raid_headings)
         _loot_templates.clear()
         _loot_extra_templates.clear()
         if LOOT_ENABLED:
@@ -10521,7 +11359,7 @@ def macro_main():
         if rec_meta:
             origin=rec_meta.get('recording_start','result')
             marker={'result':'RAID COMPLETED/FAILED with Retry (do not click Retry manually)',
-                    'cutscene':'opening cutscene','hud':'Black Flare combat HUD'}[origin]
+                    'cutscene':'opening cutscene','hud':'selected native combat HUD','manual':'manual start (focus Roblox)'}[origin]
             log('Started TinyTask recording. Focus Roblox; waiting for '+marker+'.')
         else:
             log("Started. Click into Roblox; the routine starts when the mission begins.")
@@ -10552,6 +11390,11 @@ def macro_main():
                     _grid_review = None
                     log('Reward Analytics unavailable: '+type(exc).__name__+'; gameplay unchanged')
             log("Reward Analytics: " + ("enabled" if _grid_review is not None else "disabled or unavailable; enable in Settings > Detection before Start"))
+            if rec_meta and rec_meta.get('recording_start')=='manual':
+                recording_wait_start(rec_meta)
+                set_status('running');recording_runtime(rec_meta)
+                state['recording_manual_finished']=True
+                return
             start_retry_watchdog()
             start_reconnect_watchdog()
             need_start = True
@@ -10577,6 +11420,7 @@ def macro_main():
                                 record_result_owned_by_recording(r, mission_t0)
                             state['mission_t0']=None
                             state['retry_processing']=False
+                            log('Recording: raid cycle closed; waiting for declared start to replay event 1')
                             need_start=True;after_retry=False
                             continue
                         if mission_t0 is not None and _grid_review is not None:
@@ -10604,6 +11448,9 @@ def macro_main():
                         # itself: it is not counted a second time here
                         tracked = state.pop("macro_loot", None)
                         macro_result = state.pop("macro_result", None)
+                        is_raid_result = raid_counting()
+                        if is_raid_result:
+                            macro_result = None  # never substitute script declaration for visual evidence
                         macro_result_tuple = (macro_result, None) if macro_result else None
                         loot_on = bool(_loot_templates.get(q)) and tracked is None   # icons of THIS quality
                         # fast mode: click first, read result + loot afterwards from the screenshot
@@ -10611,16 +11458,16 @@ def macro_main():
                         fast = bool(tv(settings["family"], "fast_mode")) and r.screen is not None
                         # normal quality: result + loot are read before the click.
                         # low quality: only the result now, the loot after the click (see below)
-                        if not fast and (_result_templates or (loot_on and not low)):
+                        if not fast and (is_raid_result or _result_templates or (loot_on and not low)):
                             show(retry_title, "Checking the result and loot..."
                                  if not low else "Checking the result...")
                             loot_found, result = scan_end_screen(
                                 q, want_loot=loot_on and not low, want_result=True,
                                 retry_anchor=cx)
-                            if _result_templates:
+                            if _result_templates and not is_raid_result:
                                 record_result(result, counted=bool(macro_result))
                             if loot_on and not low:
-                                record_loot(loot_found)
+                                record_retry_loot(loot_found)
                         show(retry_title, "Verifying Retry before click...")
                         reward_context = reward_capture_context()
                         fresh = grab_screen()
@@ -10632,12 +11479,22 @@ def macro_main():
                             finish_reward_capture()
                             # Normal mode already recorded the result. Report it without
                             # attaching an unverified image if Retry vanished.
-                            if not low and not fast:
+                            if is_raid_result and result and result[0] in ("completed", "failed"):
+                                result = record_result(result)
+                            if not low and not fast and (not is_raid_result or (result and result[0] in ("completed", "failed"))):
                                 notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len)
                             state["retry_processing"] = False
                             need_start = True
                             after_retry = True
                             continue
+                        if is_raid_result and not fast:
+                            # Final verified pre-click frame can resolve an earlier abstention.
+                            fresh_result = _raid_result_detector.classify(fresh) if _raid_result_detector else None
+                            if result and (result[0] == "unknown" or (fresh_result and result[0] != fresh_result[0])):
+                                result = None
+                            else:
+                                result = result or fresh_result
+                            result = record_result(result)
                         cx, cy, score, tw, th = verified[0]
                         abs_x, abs_y = frame_to_screen(cx, cy)
                         submit_reward_capture(reward_context, fresh)
@@ -10652,15 +11509,17 @@ def macro_main():
                         if not low and not fast:
                             notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         if fast:
-                            if _result_templates or (loot_on and not low):
+                            if is_raid_result or _result_templates or (loot_on and not low):
                                 show("Retry clicked", "Fast mode: reading the result and loot")
                                 loot_found, result = scan_end_screen(
                                     q, want_loot=loot_on and not low, want_result=True,
-                                    frame=r.screen, retry_anchor=cx)
-                                if _result_templates:
+                                    frame=fresh if is_raid_result else r.screen, retry_anchor=cx)
+                                if is_raid_result:
+                                    result = record_result(result)
+                                elif _result_templates:
                                     record_result(result, counted=bool(macro_result))
                                 if loot_on and not low:
-                                    record_loot(loot_found)
+                                    record_retry_loot(loot_found)
                             if not low:
                                 notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         if low:
@@ -10672,13 +11531,13 @@ def macro_main():
                                 loot_found, _ = scan_end_screen(
                                     q, want_loot=True, want_result=False,
                                     scan_time=LOW_LOOT_SCAN_TIME, retry_anchor=cx)
-                                record_loot(loot_found)
+                                record_retry_loot(loot_found)
                             finish_reward_capture(fresh)  # seal before the Discord worker starts waiting
                             notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         # the loot scan above counts as part of the hands-off time
                         left = max(0.0, AFTER_CLICK_DELAY - (time.time() - clicked_at))
-                        if settings["family"] == "Female Raid":
-                            log("Female Raid: scanning immediately for next Black Flare / Skip")
+                        if settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY):
+                            log("Continuous raid scan: waiting for next raid HUD / Skip")
                         else:
                             log(f"Hands off for {left:.0f}s more, then waiting for the next mission")
                             hands_off_wait(left)
@@ -10730,7 +11589,7 @@ def macro_main():
             notify_async(f"thebums stopped because of an error: {type(e).__name__}: {e}")
     finally:
         state["mission_t0"] = None
-        try:session_history().end('user_stopped' if state.get('user_stopped') else 'unexpected_end')
+        try:session_history().end('recording_completed' if state.pop('recording_manual_finished',False) else ('user_stopped' if state.get('user_stopped') else 'unexpected_end'))
         except OSError:pass
         release_all_keys()
         if _background_backend is not None:
@@ -11894,8 +12753,8 @@ def session_analytics_dataset(events):
     Incomplete/rotated session histories remain visible as partial sessions.
     """
     sessions = {}
-    total = dict(completed=0, failed=0, reconnects=0, errors=0)
-    kinds = {'mission_completed': 'completed', 'mission_failed': 'failed',
+    total = dict(completed=0, failed=0, unknown=0, reconnects=0, errors=0)
+    kinds = {'mission_completed': 'completed', 'mission_failed': 'failed', 'mission_unknown': 'unknown',
              'reconnect_completed': 'reconnects', 'error': 'errors'}
     for event in events:
         kind = event.get('kind')
@@ -11906,7 +12765,7 @@ def session_analytics_dataset(events):
             continue
         row = sessions.setdefault(ident, {'id': str(ident), 'family': '',
                                          'started': None, 'ended': None, 'status': None,
-                                         'completed': 0, 'failed': 0,
+                                         'completed': 0, 'failed': 0, 'unknown': 0,
                                          'reconnects': 0, 'errors': 0})
         if event.get('family'):
             row['family'] = str(event['family'])
@@ -14530,7 +15389,7 @@ class SettingsWindow(tk.Frame):
                      f"Started: {analytics_local_time(last['started'])}\n"
                      f"Ended: {analytics_local_time(last['ended']) if last['ended'] else 'Not recorded'}"
                      f"  ·  Duration: {analytics_duration(last['started'], last['ended'])}\n"
-                     f"Completed: {last['completed']}   Failed: {last['failed']}"
+                     f"Completed: {last['completed']}   Failed: {last['failed']}   Unknown: {last['unknown']}"
                      f"   Reconnects: {last['reconnects']}   Errors: {last['errors']}")
         for item in self.analytics_recent_rows.winfo_children():
             item.destroy()
@@ -14545,13 +15404,13 @@ class SettingsWindow(tk.Frame):
                          text=f"{analytics_local_time(row['started'] or row['ended'], True)} · "
                               f"{row['family'] or 'Unknown'}", anchor='w').pack(fill='x')
                 tk.Label(line, bg=App.CARD, fg=App.SUB, font=(App.FONT, 8),
-                         text=(f"Completed {row['completed']}  ·  Failed {row['failed']}  ·  "
+                         text=(f"Completed {row['completed']}  ·  Failed {row['failed']}  ·  Unknown {row['unknown']}  ·  "
                                f"Reconnects {row['reconnects']}  ·  Errors {row['errors']}"),
                          anchor='w').pack(fill='x')
         self._analytics_stamp = stamp
         self._analytics_rendered = True
         self.analytics_note.configure(
-            text=('Completion rate = completed / (completed + failed). '
+            text=('Completion rate = completed / (completed + failed); Unknown is excluded. '
                   'Totals include recorded sessions since the last analytics reset. '
                   'Only events present in the local journal are counted; '
                   'older/rotated or incomplete records may not appear.'))
@@ -15582,7 +16441,7 @@ class MacroEditorWindow(SettingsSubpage):
         ("row", "trackloot()", "look for the loot pictures now and add what is seen to the loot"),
         ("row", "openchest()", "the raid's chests: wait for the finish button, open the chests, click "
                                "finish (spots: Settings > Macros)"),
-        ("row", "addwin()  /  addlose()", "add one to Completed / Failed"),
+        ("row", "addwin()  /  addlose()", "add one to Mission Completed / Failed; Raid uses verified result heading"),
         ("row", "addmission()  /  addraid()", "add one to the Missions / Raids counter"),
         ("title", "LOGIC"),
         ("row", "if CONDITION", "run the lines below only when the condition is true"),
@@ -15713,9 +16572,9 @@ class MacroEditorWindow(SettingsSubpage):
             self.sw.flat_button(studio_bar,label,fn).grid(row=i//2,column=i%2,padx=(0,4),pady=2,sticky="ew")
         studio_bar.columnconfigure(0,weight=1);studio_bar.columnconfigure(1,weight=1)
         self.v_binds = tk.BooleanVar(value=True)
-        switch_row(self, "Record keys as my keybind names (ability1–5, dash ...)", self.v_binds,
-                   lambda: None, App.BG, App.SUB, sub_font=(App.FONT, 9), pady=6).pack_configure(
-            padx=18, side="top")
+        bind_row = switch_row(self, "Record keys as my keybind names (ability1–5, dash ...)", self.v_binds,
+                   lambda: None, App.BG, App.SUB, sub_font=(App.FONT, 9), pady=6)
+        bind_row.pack_configure(padx=18, side="top")
         help_bar = tk.Frame(self, bg=App.BG)
         help_bar.pack(side="top", fill="x", padx=18, pady=(0, 3))
         tk.Label(help_bar, text="Commands, parameters and timing examples",
@@ -15764,8 +16623,13 @@ class MacroEditorWindow(SettingsSubpage):
         for seq in ("<<Paste>>", "<<Cut>>", "<<Undo>>", "<<Redo>>"):
             self.text.bind(seq, self.hl_soon, add="+")
 
+        self._script_layout = [(w, w.pack_info()) for w in (bar, tools_bar, studio_bar, bind_row, help_bar, wrap)]
+        self._recording_shell = None
+        self._recording_options = None
+        self._recording_views = {}
         self.load()
         self.highlight()
+        self.sync_recording_editor()
         self.update_idletasks()
         x, y = settings_win.winfo_rootx() + 30, settings_win.winfo_rooty() + 30
         self.deiconify()
@@ -16062,7 +16926,7 @@ class MacroEditorWindow(SettingsSubpage):
         body = [line for line in raw.splitlines() if not (MACRO_HEADER_RE.match(line.strip())
                 and MACRO_HEADER_RE.match(line.strip()).group(1).lower() in ('name','type'))]
         self.text.edit_separator();self.text.delete('1.0','end');self.text.insert('1.0','\n'.join(body)+'\n');self.text.edit_separator()
-        self.text.edit_modified(True);self.highlight();self.say('Draft updated. Choose Save to keep changes.',good=True)
+        self.text.edit_modified(True);self.highlight();self.sync_recording_editor();self.say('Draft updated. Choose Save to keep changes.',good=True)
 
     def visual_builder(self):
         from thebums_studio_ui import workflow_editor
@@ -16103,19 +16967,7 @@ class MacroEditorWindow(SettingsSubpage):
     def native_features(self):
         _,text=self.build_text();meta,program,errors=parse_macro(text)
         if 'recording' in meta:
-            options=self.recording_start_options(meta)
-            if options is None:return
-            start,rejoin=options
-            mode=simpledialog.askstring('Playback mode','original or hybrid',parent=self,initialvalue=meta.get('recording_mode','original'))
-            if mode is None:return
-            chest=simpledialog.askstring('Native chest handling','off, finish or free (never opens paid chest)',parent=self,initialvalue=meta.get('recording_chest','off'))
-            if chest is None:return
-            mode=mode.strip().lower();chest=chest.strip().lower()
-            if mode not in ('original','hybrid') or chest not in ('off','finish','free'):
-                self.say('Invalid playback mode or chest policy; no changes applied.',error=True);return
-            lines=[line for line in self.text.get('1.0','end-1c').splitlines() if not re.match(r'^\s*recording_(start|reconnect|mode|chest)\s*:',line,re.I)]
-            self.text.delete('1.0','end');self.text.insert('1.0',f'recording_start: {start}\nrecording_reconnect: {rejoin}\nrecording_mode: {mode}\nrecording_chest: {chest}\n'+'\n'.join(lines))
-            self.say('Recording options updated. Original events unchanged; Check and Save.',good=True);return
+            self.show_recording_options();return
         value=simpledialog.askstring('Native features','Profile: legacy, mission, female, attack',parent=self,initialvalue=meta.get('native_profile','legacy'))
         if value is None:return
         value=value.strip().lower()
@@ -16134,65 +16986,293 @@ class MacroEditorWindow(SettingsSubpage):
         for label,command in [('Wait for image','waitimage retry_text.png 30'),('Confirm Shift','confirmshift 20'),('Wait cooldown','waitcooldown 4 10'),('Skip cutscene','skipcutscene 20'),('Open Free Chest','openfreechest()'),('Track loot','trackloot()'),('Wait Retry','retry()')]:
             self.sw.flat_button(win,label,lambda c=command:(self.insert_lines([c]),win.destroy())).pack(fill='x',padx=10,pady=3)
 
-    def recording_start_options(self,meta):
-        includes=messagebox.askyesnocancel('Recording includes Retry?',
-            'Does the recording START by clicking Retry on the result screen?\n\nYes: recording owns Retry.\nNo: macro clicks Retry, then waits for cutscene or in-game combat screen.',parent=self,
-            default='yes' if meta.get('recording_start','result')=='result' else 'no')
-        if includes is None:return None
-        if includes:start='result'
-        else:
-            cut=messagebox.askyesnocancel('Recording start marker','Does playback start during the opening cutscene?\nYes: Opening Cutscene.\nNo: In-game combat screen.',parent=self,
-                default='yes' if meta.get('recording_start')=='cutscene' else 'no')
-            if cut is None:return None
-            start='cutscene' if cut else 'hud'
-        rejoin=messagebox.askyesnocancel('Recording Auto Reconnect',
-            ('After rejoining, wait without combat until a verified result (including failed) appears, then replay from event 1. ' if includes else 'After rejoining, wait for the declared start marker before replaying. ')+
-            'Enable this option? Requires Recovery > Auto Reconnect > Image Recognition. No Auto Skip injection.',parent=self,
-            default='yes' if meta.get('recording_reconnect','on')=='on' else 'no')
-        return None if rejoin is None else (start,'on' if rejoin else 'off')
+    def sync_recording_editor(self):
+        """Keep the recording workspace in the same Settings subpage as the script editor."""
+        _, raw = self.build_text(); meta, _, _ = parse_macro(raw)
+        if self._recording_shell is not None:
+            self._recording_shell.destroy()
+            self._recording_shell = None
+        self._recording_options = None
+        self._recording_views = {}
+        if 'recording' not in meta:
+            for widget, layout in self._script_layout:
+                if not widget.winfo_manager(): widget.pack(**layout)
+            return
+        for widget, _ in self._script_layout: widget.pack_forget()
+        self.syntax_wrap.pack_forget(); self.syntax_shown = False
+        shell = self._recording_shell = tk.Frame(self, bg=App.BG)
+        shell.pack(fill='both', expand=True, padx=18, pady=(8,4))
+        nav = tk.Frame(shell, bg=App.BG); nav.pack(fill='x')
+        for i,(label,cmd) in enumerate((('Playback settings',self.show_recording_options),('Event timeline',self.recording_timeline),
+                ('Import TinyTask .rec',self.import_tinytask),('Import pack',self.import_pack),('Export pack',self.export_pack),
+                ('Version history',self.version_history),('How it works',self.recording_help_inline))):
+            self.sw.flat_button(nav,label,cmd).grid(row=i//3,column=i%3,sticky='ew',padx=2,pady=2)
+        for i in range(3):nav.columnconfigure(i,weight=1)
+        self._recording_body=tk.Frame(shell,bg=App.BG);self._recording_body.pack(fill='both',expand=True,pady=(6,0))
+        self.show_recording_options()
+
+    def recording_help_inline(self):
+        if 'help' not in self._recording_views:
+            panel=tk.Frame(self._recording_body,bg=App.BG)
+            self._recording_views['help']=panel
+            text=tk.Text(panel,bg=App.LOGBG,fg=App.TEXT,wrap='word',relief='flat',padx=12,pady=12,font=(App.FONT,10))
+            scroll=ttk.Scrollbar(panel,command=text.yview);scroll.pack(side='right',fill='y');text.configure(yscrollcommand=scroll.set);text.pack(fill='both',expand=True)
+            text.insert('end','TINYTASK: QUICK GUIDE\n\nImport .rec, enter the original desktop size, select the helper style and start condition, then Apply / Validate and Save. Start with Roblox focused and the macro window clear of recorded mouse targets.\n\n')
+            for key,choices in self.RECORDING_CHOICES.items():
+                for code,name in choices.items():text.insert('end',name+'\n'+self.RECORDING_HELP[key][code]+'\n\n')
+            text.insert('end','Timeline: inspect and edit a copy; Step Debugger does not send real input. Export original preserves bytes. Resolution conversion exports a separate copy.\n')
+            text.configure(state='disabled')
+        self._recording_show('help')
+
+    def _recording_show(self, name):
+        for view in self._recording_views.values():view.pack_forget()
+        self._recording_views[name].pack(fill='both',expand=True)
+        self._recording_view=name
+
+    RECORDING_CHOICES = {
+        'profile': {'manual': 'Recording only (Manual)', 'female': 'Female Titan Raid',
+                    'attack': 'Attack Titan Raid', 'mission': 'Mission / Outskirts'},
+        'start': {'result': 'Result screen - recording clicks Retry', 'cutscene': 'Cutscene - built-in Retry',
+                  'hud': 'Combat HUD - built-in Retry', 'manual': 'Manual start - play once'},
+        'mode': {'original': 'Original - play all recorded inputs',
+                 'hybrid': 'Smart handoff - recording + result detection'},
+        'reconnect': {'off': 'Off - stop on disconnect', 'on': 'On - reconnect and restart recording'},
+        'chest': {'off': 'Off - leave chests to recording', 'finish': 'Finish only - do not open chests',
+                  'free': 'Open free chest, then Finish'},
+        'rescue': {'off': 'Off - no combat fallback', 'attack_shift': 'On - native Colossal combat fallback'},
+        'scale': {'exact':'Exact desktop size','desktop':'Auto scale to current desktop','client':'Adapt to Roblox client area'},
+        'timeout_rejoin': {'off':'Stop if recovery times out','on':'Rejoin after verified combat timeout'},
+        'heatwatch': {'off':'Off - follow recording timing','on':'On - take over when Heatwave is missed'},
+        'allow_shift': {'off':'Only recover after Shift','on':'Allow verified Meteoric Rain -> Shift recovery'},
+    }
+    RECORDING_HELP = {
+        'profile': {'manual': 'Play once after Roblox is focused. No automatic repeat or raid helpers.',
+                    'female': 'Use Female Raid detection, result handling and optional recovery.',
+                    'attack': 'Use Attack Raid detection for Fritz or Blood Awakening recordings.',
+                    'mission': 'Use mission result/HUD detection; raid chest and combat fallback are unavailable.'},
+        'start': {'result': 'Choose this if the recording begins by clicking Retry on the result screen.',
+                  'cutscene': 'The app clicks Retry, then starts your recording when the opening cutscene is verified.',
+                  'hud': 'The app clicks Retry, then starts your recording when the combat skill HUD is verified.',
+                  'manual': 'Wait for Roblox focus, then play once without a visual start trigger.'},
+        'mode': {'original': 'Play the entire timeline with its original timing unless an error or explicit recovery interrupts it. Native result handling follows playback.',
+                 'hybrid': 'Stop playback when a new result and Retry are verified, even if Heatwave monitoring is off. Restart at the selected trigger after Roblox is focused. A failed opening Retry may receive one verified native Retry. This is not Hybrid AI.'},
+        'reconnect': {'off': 'No automatic recording recovery after a disconnect.',
+                      'on': 'Requires Image Recognition and enabled Reconnect in Recovery settings. Restarts at the selected start trigger after rejoining.'},
+        'chest': {'off': 'The app will not open or Finish a chest screen for you during normal recording playback.',
+                  'finish': 'Use the verified Finish button without opening a chest.',
+                  'free': 'Open only the free chest, then use Finish. Never opens paid chests.'},
+        'scale': {'exact':'Require original desktop size.', 'desktop':'Scale absolute mouse positions in memory; original file stays unchanged.', 'client':'Map from the source game client rectangle to the current Roblox client. Enter the exact original rectangle below.'},
+        'timeout_rejoin': {'off':'Stop rather than leaving an unfinished raid.', 'on':'If verified Colossal combat recovery times out, use the configured Image Reconnect route. Never rejoin on focus errors.'},
+        'heatwatch': {'off':'No proactive Heatwave monitoring.', 'on':'Attack Smart handoff: watch recorded skill order and Colossal Heatwave. When Ready after lock and grace, stop the recording and use native 4 > 5 > 3. Finish is handled automatically; free chest only if selected.'},
+        'allow_shift': {'off':'Only take over when Colossal form is confirmed.', 'on':'Attack Blood only: if the human Shift HUD and Meteoric Rain cooldown are confirmed in two fresh frames, send Skill 5 once and wait for verified Colossal form. Other layouts are not eligible.'},
+        'rescue': {'off': 'No separate error/end-of-recording fallback. Enabling the Heatwave monitor still authorizes its own combat and Finish recovery.',
+                   'attack_shift': 'If timing fails or the recording ends before a verified result, the app may continue combat only after confirming Colossal form. Focus must be restored and geometry unchanged before any recovery input.'},
+    }
+
+    def show_recording_options(self):
+        if self._recording_shell is None:
+            self.sync_recording_editor();return
+        if 'options' in self._recording_views:
+            self._recording_show('options');return
+        _,raw=self.build_text();meta,_,_=parse_macro(raw)
+        panel=tk.Frame(self._recording_body,bg=App.BG)
+        self._recording_views['options']=panel
+        try:
+            rec=recording.decode(meta['recording'])
+            summary=f'{len(rec.events):,} events  |  {rec.duration_ms/1000:.3f} seconds  |  SHA-256 {rec.sha256[:12]}…'
+        except (KeyError,recording.RecordingError) as exc:summary=str(exc)
+        tk.Label(panel,text='TinyTask recording settings',bg=App.BG,fg=App.TEXT,font=(App.FONT,12,'bold'),anchor='w').pack(fill='x')
+        tk.Label(panel,text=summary,bg=App.BG,fg=App.SUB,font=(App.FONT,9),anchor='w').pack(fill='x',pady=(2,8))
+        host=tk.Frame(panel,bg=App.BG);host.pack(fill='both',expand=True)
+        canvas=tk.Canvas(host,bg=App.BG,highlightthickness=0);canvas.pack(side='left',fill='both',expand=True)
+        scroll=ttk.Scrollbar(host,orient='vertical',command=canvas.yview);scroll.pack(side='right',fill='y');canvas.configure(yscrollcommand=scroll.set)
+        form=tk.Frame(canvas,bg=App.BG);wid=canvas.create_window((0,0),window=form,anchor='nw')
+        descriptions=[]
+        def resize(e):
+            canvas.itemconfigure(wid,width=e.width)
+            for w in descriptions:w.configure(wraplength=max(160,e.width-32))
+        form.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',resize)
+        def section(title):
+            card=tk.Frame(form,bg=App.CARD,highlightthickness=1,highlightbackground=App.BORDER)
+            card.pack(fill='x',pady=(0,8))
+            tk.Label(card,text=title,bg=App.CARD,fg=App.TEXT,font=(App.FONT,10,'bold'),anchor='w').pack(fill='x',padx=12,pady=(10,3))
+            return card
+        def caption(parent,text):
+            w=tk.Label(parent,text=text,bg=App.CARD,fg=App.SUB,font=(App.FONT,9),anchor='w',justify='left',wraplength=440)
+            w.pack(fill='x',padx=12,pady=(2,9));descriptions.append(w);return w
+        profile='manual' if meta.get('recording_start')=='manual' else meta.get('native_profile','manual')
+        v=self._recording_options={k:tk.StringVar(value=value) for k,value in {
+            'profile':profile if profile in ('manual','female','attack','mission') else 'manual',
+            'resolution':meta.get('recording_resolution','1366x768'),
+            'start':meta.get('recording_start','result'),'mode':meta.get('recording_mode','original'),
+            'reconnect':meta.get('recording_reconnect','off'),'chest':meta.get('recording_chest','off'),
+            'heatwatch':meta.get('recording_heatwatch','off'),'heatlock':meta.get('recording_heatlock','40'),'heatgrace':meta.get('recording_heatgrace','2'),'rescue':meta.get('recording_rescue','off'),'scale':meta.get('recording_scale','exact'),'client':meta.get('recording_client',''),'timeout_rejoin':meta.get('recording_timeout_rejoin','off'),'allow_shift':meta.get('recording_allow_shift','off'),'recovery_after':meta.get('recording_recovery_after','0'),'target':'1920x1080'}.items()}
+        # Separate display labels from persisted codes. Old .tbmacro files remain valid.
+        display=self._recording_display={}
+        fields=self._recording_fields={}
+        hints={}
+        style=ttk.Style(panel)
+        style.configure('Recording.TCombobox',fieldbackground=App.LOGBG,background=App.CARD,foreground=App.TEXT,arrowcolor=App.TEXT,padding=5)
+        style.map('Recording.TCombobox',fieldbackground=[('readonly',App.LOGBG),('disabled',App.CARD)],foreground=[('readonly',App.TEXT),('disabled',App.SUB)],selectbackground=[('readonly',App.LOGBG)],selectforeground=[('readonly',App.TEXT)])
+        def heading(parent,title):
+            tk.Label(parent,text=title,bg=App.CARD,fg=App.TEXT,font=(App.FONT,9,'bold'),anchor='w').pack(fill='x',padx=12,pady=(5,2))
+        def field(parent,key,title):
+            heading(parent,title)
+            choices=self.RECORDING_CHOICES[key]
+            display[key]=tk.StringVar(value=choices.get(v[key].get(),v[key].get()))
+            w=ttk.Combobox(parent,textvariable=display[key],values=tuple(choices.values()),state='readonly',style='Recording.TCombobox',width=1)
+            w.pack(fill='x',padx=12);fields[key]=w
+            hints[key]=caption(parent,'')
+            def selected(_event=None):
+                code=next((k for k,label in choices.items() if label==display[key].get()),None)
+                if code is not None:v[key].set(code)
+            w.bind('<<ComboboxSelected>>',selected)
+        def entry(parent,key,title,help_text):
+            heading(parent,title)
+            w=tk.Entry(parent,textvariable=v[key],bg=App.LOGBG,fg=App.TEXT,insertbackground=App.TEXT,relief='flat',highlightthickness=1,highlightbackground=App.BORDER,highlightcolor=App.ACCENT)
+            w.pack(fill='x',padx=12,ipady=5);fields[key]=w
+            caption(parent,help_text)
+        playback=section('1. Playback and start conditions')
+        field(playback,'profile','Built-in helper style')
+        field(playback,'start','When should playback start?')
+        field(playback,'mode','How should the recording play?')
+        recovery=section('2. Recovery and post-raid actions')
+        field(recovery,'heatwatch','Monitor Heatwave during playback')
+        entry(recovery,'heatlock','Heatwave lock (seconds)','40s default, from the native Female Raid lock. Starts after visual cooldown confirmation following a Colossal Skill 4 attempt.')
+        entry(recovery,'heatgrace','Ready grace (seconds)','How long a verified Ready icon can wait before native takeover.')
+        field(recovery,'rescue','Fallback when recording fails')
+        field(recovery,'allow_shift','Recover a missed Titan Shift')
+        entry(recovery,'recovery_after','Expected raid finish (seconds from playback start)','0 = disabled. With Smart handoff and fallback enabled, at this checkpoint a verified compatible combat HUD can take over; recording continues if no compatible HUD is found.')
+        field(recovery,'reconnect','Automatic reconnect')
+        field(recovery,'timeout_rejoin','When combat recovery times out')
+        field(recovery,'chest','Chest handling after raid')
+        geometry=section('3. Recording resolution')
+        entry(geometry,'resolution','Original recording desktop size','Enter the desktop size used to record the .rec, not the game client size.')
+        field(geometry,'scale','How to adapt mouse coordinates')
+        entry(geometry,'client','Original Roblox client: left, top, width, height','Only for Adapt to Roblox client area. Example: 0,24,1366,704 (use actual measured values).')
+        entry(geometry,'target','Convert a copy to another resolution','Scales absolute mouse coordinates only. Re-import the exported copy and verify HUD/camera alignment before use.')
+        self.sw.flat_button(geometry,'Export converted .rec',self.convert_recording).pack(fill='x',padx=12,pady=(0,10))
+        overview=section('Current setup')
+        summary_label=caption(overview,'')
+        def refresh(*_):
+            for key in display:
+                code=v[key].get();display[key].set(self.RECORDING_CHOICES[key].get(code,code))
+                hints[key].configure(text=self.RECORDING_HELP[key].get(code,'Select a valid option.'))
+            prof=v['profile'].get()
+            hw_allowed=prof=='attack' and v['mode'].get()=='hybrid'
+            fields['heatwatch'].configure(state='readonly' if hw_allowed else 'disabled')
+            if not hw_allowed and v['heatwatch'].get()!='off':v['heatwatch'].set('off')
+            for k in ('heatlock','heatgrace'):fields[k].configure(state='normal' if hw_allowed and v['heatwatch'].get()=='on' else 'disabled')
+            combat=prof=='attack' and v['rescue'].get()=='attack_shift'
+            fields['allow_shift'].configure(state='readonly' if combat else 'disabled')
+            if not combat and v['allow_shift'].get()!='off':v['allow_shift'].set('off')
+            checkpoint_allowed=combat and v['mode'].get()=='hybrid'
+            fields['recovery_after'].configure(state='normal' if checkpoint_allowed else 'disabled')
+            if not checkpoint_allowed and v['recovery_after'].get()!='0':v['recovery_after'].set('0')
+            fields['client'].configure(state='normal' if v['scale'].get()=='client' else 'disabled')
+            allowed=combat and v['reconnect'].get()=='on'
+            fields['timeout_rejoin'].configure(state='readonly' if allowed else 'disabled')
+            if not allowed and v['timeout_rejoin'].get()!='off':v['timeout_rejoin'].set('off')
+            summary_label.configure(text=('Manual: one playback, no native loop.' if prof=='manual' else
+                'Start: '+display['start'].get()+'\nPlayback: '+display['mode'].get()+'\nFallback: '+display['rescue'].get()))
+        def profile_changed(*_):
+            prof=v['profile'].get();manual=prof=='manual';mission=prof=='mission';attack=prof=='attack'
+            starts=('manual',) if manual else ('result','hud') if mission else ('result','cutscene','hud')
+            fields['start'].configure(values=tuple(self.RECORDING_CHOICES['start'][k] for k in starts),state='disabled' if manual else 'readonly')
+            if v['start'].get() not in starts:v['start'].set(starts[0])
+            for key,allowed,default in [('mode',not manual,'original'),('reconnect',not manual,'off'),('chest',not manual and not mission,'off'),('rescue',attack,'off')]:
+                fields[key].configure(state='readonly' if allowed else 'disabled')
+                if not allowed:v[key].set(default)
+            refresh()
+        for key in display:v[key].trace_add('write',profile_changed if key=='profile' else refresh)
+        profile_changed()
+        def wheel(e):
+            units=(-1 if e.num==4 else 1) if e.num in (4,5) else -int(e.delta/120)
+            if units:canvas.yview_scroll(units,'units')
+        def bind_scroll(w):
+            if not isinstance(w,(ttk.Combobox,tk.Entry)):
+                for event in ('<MouseWheel>','<Button-4>','<Button-5>'):w.bind(event,wheel,add='+')
+            for child in w.winfo_children():bind_scroll(child)
+        bind_scroll(form);bind_scroll(canvas)
+        footer=tk.Frame(panel,bg=App.BG);footer.pack(fill='x',pady=(4,0))
+        self.sw.flat_button(footer,'Apply / Validate',lambda:self._commit_recording_options(notify=True)).pack(side='left')
+        self.sw.flat_button(footer,'Export original .rec',self.export_recording_original).pack(side='right')
+        self._recording_show('options')
+
+    def _commit_recording_options(self, notify=False):
+        if self._recording_options is None:return True
+        v={k:var.get().strip() for k,var in self._recording_options.items()}
+        _,raw=self.build_text();meta,program,_=parse_macro(raw)
+        profile=v['profile'];manual=profile=='manual'
+        opts=dict(type=self.v_type.get() if manual else 'mission' if profile=='mission' else 'raid',
+            native_profile='legacy' if manual else profile,recording_resolution=v['resolution'],
+            recording_start='manual' if manual else v['start'],recording_mode='original' if manual else v['mode'],
+            recording_reconnect='off' if manual else v['reconnect'],recording_chest='off' if manual or profile=='mission' else v['chest'],
+            recording_rescue='off' if manual or profile!='attack' else v.get('rescue','off'),
+            recording_scale=v.get('scale','exact'),recording_client=v.get('client',''),recording_timeout_rejoin='off' if manual else v.get('timeout_rejoin','off'),
+            recording_allow_shift='off' if manual or profile!='attack' else v.get('allow_shift','off'),
+            recording_recovery_after=v.get('recovery_after','0'),recording_heatwatch=v.get('heatwatch','off'),recording_heatlock=v.get('heatlock','40'),recording_heatgrace=v.get('heatgrace','2'))
+        try:
+            if 'recording' not in meta:raise recording.RecordingError('Open a recording first')
+            rec,*_=recording.metadata(dict(meta,**opts),program)
+        except recording.RecordingError as exc:self.say(str(exc),error=True);return False
+        if any(meta.get(k)!=value for k,value in opts.items()):
+            lines=[line for line in self.text.get('1.0','end-1c').splitlines()
+                if not re.match(r'^\s*(native_profile|recording_(resolution|start|reconnect|mode|chest|rescue|scale|client|timeout_rejoin|recovery_after|allow_shift|heatwatch|heatlock|heatgrace))\s*:',line,re.I)]
+            self.set_type(opts['type']);self.text.edit_separator();self.text.delete('1.0','end')
+            self.text.insert('1.0',''.join(f'{k}: {value}\n' for k,value in opts.items() if k!='type')+'\n'.join(lines)+'\n')
+            self.text.edit_separator();self.text.edit_modified(True)
+        if notify:self.say(f'Validated {len(rec.events)} events. Options applied to draft; Save to keep.',good=True)
+        return True
 
     def import_tinytask(self):
         path=filedialog.askopenfilename(parent=self,filetypes=[('TinyTask recording','*.rec')])
         if not path:return
         try:
-            with open(path,'rb') as fh: rec=recording.parse(fh.read(recording.MAX_BYTES+1))
-            size=simpledialog.askstring('Original resolution','Source desktop resolution (WIDTHxHEIGHT)',parent=self,initialvalue='1366x768')
-            if size is None:return
-            recording.resolution(size)
-            options=self.recording_start_options({})
-            if options is None:return
-            start,rejoin=options
-            mode=simpledialog.askstring('Playback','original or hybrid (hybrid may stop early at verified result/chest)',parent=self,initialvalue='original')
-            if mode is None:return
-            chest=simpledialog.askstring('Native chest after recording','off, finish or free (never opens paid chest)',parent=self,initialvalue='off')
-            if chest is None:return
-            meta={'type':'raid','native_profile':'female','recording':rec.encoded(),'recording_resolution':size,'recording_start':start,'recording_reconnect':rejoin,'recording_mode':mode.lower().strip(),'recording_chest':chest.lower().strip()}
-            recording.metadata(meta,[])
-            if meta['recording_chest'] not in ('off','finish','free'):raise recording.RecordingError('Invalid chest mode')
+            with open(path,'rb') as fh:rec=recording.parse(fh.read(recording.MAX_BYTES+1))
             if not messagebox.askyesno('Import recording',f'{len(rec.events)} events / {rec.duration_ms/1000:.3f}s. Replace current editor contents? No auto-execution.',parent=self):return
-            self.v_name.set(os.path.splitext(os.path.basename(path))[0]);self.set_type('raid')
-            self.text.delete('1.0','end');self.text.insert('1.0','\n'.join(f'{k}: {v}' for k,v in meta.items() if k!='type')+'\n')
-            self.say(f'Imported {len(rec.events)} events. Save to select this Custom Macro, or inspect Timeline first.',good=True)
-            if messagebox.askyesno('Recording imported',
-                    f'{len(rec.events)} events / {rec.duration_ms/1000:.3f}s preserved.\n\nSave and select this Custom Macro now?\nYes: save and select (does not Start).\nNo: inspect the Timeline first.',parent=self,default='yes'):
-                self.save()
-            else:
-                self.recording_timeline()
+            size='1366x768'
+            if self._recording_options is not None:size=self._recording_options['resolution'].get()
+            meta=dict(native_profile='legacy',recording_start='manual',recording_mode='original',recording_reconnect='off',recording_chest='off',recording_rescue='off',recording_resolution=size,recording=rec.encoded())
+            self.v_name.set(os.path.splitext(os.path.basename(path))[0]);self.set_type('mission')
+            self.text.delete('1.0','end');self.text.insert('1.0','\n'.join(f'{k}: {value}' for k,value in meta.items())+'\n')
+            self.text.edit_modified(True);self.sync_recording_editor()
+            self.say(f'Imported {len(rec.events)} events. Verify source resolution and choose options, then Save. Nothing runs automatically.',good=True)
+        except (OSError,recording.RecordingError) as exc:self.say(str(exc),error=True)
+
+    def export_recording_original(self):
+        if not self._commit_recording_options():return
+        _,raw=self.build_text();meta,program,errors=parse_macro(raw)
+        if errors:self.show_errors(errors);return
+        try:
+            rec,*_=recording.metadata(meta,program)
+            path=filedialog.asksaveasfilename(parent=self,defaultextension='.rec',filetypes=[('TinyTask recording','*.rec')])
+            if not path:return
+            with open(path,'xb') as fh:fh.write(rec.raw())
+            self.say('Original recording exported byte-for-byte.',good=True)
         except (OSError,recording.RecordingError) as exc:self.say(str(exc),error=True)
 
     def recording_timeline(self):
+        if not self._commit_recording_options():return
+        if 'timeline' in self._recording_views:self._recording_show('timeline');return
         _,text=self.build_text();meta,program,errors=parse_macro(text)
         if errors or 'recording' not in meta:self.say('Open a valid TinyTask recording first.',error=True);return
+        if self._recording_shell is None:self.sync_recording_editor()
         rec,*_=recording.metadata(meta,program)
-        win=tk.Toplevel(self);win.title('Recording timeline — edit COPY only');win.geometry('820x520')
-        toolbar=tk.Frame(win);toolbar.pack(fill='x')
+        win=tk.Frame(self._recording_body,bg=App.BG);self._recording_views['timeline']=win
+        toolbar=tk.Frame(win,bg=App.BG);toolbar.pack(fill='x')
+        tk.Label(win,text='Timeline — edits apply to export copy only',bg=App.BG,fg=App.TEXT).pack(fill='x')
         cols=('index','ms','delay','message','low','high','hwnd');tree=ttk.Treeview(win,columns=cols,show='headings')
-        for col in cols:tree.heading(col,text=col);tree.column(col,width=100)
-        scroll=ttk.Scrollbar(win,command=tree.yview);tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right',fill='y');tree.pack(fill='both',expand=True)
+        for col in cols:tree.heading(col,text=col);tree.column(col,width=72,minwidth=55)
+        hscroll=ttk.Scrollbar(win,orient='horizontal',command=tree.xview)
+        scroll=ttk.Scrollbar(win,command=tree.yview);tree.configure(yscrollcommand=scroll.set,xscrollcommand=hscroll.set)
         rows=recording.editable_rows(rec)
         editable=len(rows)<=10000
-        note=tk.Label(win,text=f'{len(rec.events)} total events · original SHA-256 {rec.sha256[:12]}…');note.pack()
+        note=tk.Label(win,bg=App.BG,fg=App.TEXT,text=f'{len(rec.events)} events · original SHA-256 {rec.sha256[:12]}…');note.pack(side='bottom',fill='x')
+        edit_value=tk.StringVar();editbar=tk.Frame(win,bg=App.BG);editbar.pack(side='bottom',fill='x')
+        tk.Label(editbar,text='message, low, high, delay ms, hwnd',bg=App.BG,fg=App.SUB).pack(anchor='w')
+        entry=ttk.Entry(editbar,textvariable=edit_value);entry.pack(fill='x',side='left',expand=True)
         def refresh(selected=None):
             tree.delete(*tree.get_children());elapsed=0
             for i,(m,l,h,d,hwnd) in enumerate(rows[:10000]):
@@ -16203,8 +17283,7 @@ class MacroEditorWindow(SettingsSubpage):
         def edit():
             i=selected()
             if i is None:return
-            value=simpledialog.askstring('Edit event copy','message, low, high, delay ms, hwnd (hex or decimal)',parent=win,initialvalue=', '.join(str(v) for v in rows[i]))
-            if value is None:return
+            value=edit_value.get()
             try:
                 row=tuple(int(v.strip(),0) for v in value.split(','))
                 if len(row)!=5 or any(not 0<=v<=0xffffffff for v in row):raise ValueError()
@@ -16233,24 +17312,29 @@ class MacroEditorWindow(SettingsSubpage):
             try:self.recording_debugger(recording.edited_copy(rows,rec.events[0].timestamp),win)
             except recording.RecordingError as exc:note.configure(text=str(exc))
         if editable:
-            for label,cmd in [('Edit',edit),('Duplicate',duplicate),('Delete',remove),('Up',lambda:move(-1)),('Down',lambda:move(1)),('Test Without Input',validate),('Save copy',lambda:validate(True)),('Step debugger',debug)]:
-                ttk.Button(toolbar,text=label,command=cmd).pack(side='left',padx=2)
-        else:note.configure(text='Read-only preview of first 10,000 events; original is complete.')
-        refresh()
+            tree.bind('<<TreeviewSelect>>',lambda e:edit_value.set(', '.join(str(v) for v in rows[selected()])) if selected() is not None else None)
+            ttk.Button(editbar,text='Apply event edit',command=edit).pack(side='right')
+            for i,(label,cmd) in enumerate([('Duplicate',duplicate),('Delete',remove),('Up',lambda:move(-1)),('Down',lambda:move(1)),('Test Without Input',validate),('Save copy',lambda:validate(True)),('Step debugger',debug)]):
+                ttk.Button(toolbar,text=label,command=cmd).grid(row=i//4,column=i%4,sticky='ew',padx=2,pady=2)
+        else:
+            editbar.pack_forget();note.configure(text='Read-only preview of first 10,000 events; original is complete.')
+        hscroll.pack(side='bottom',fill='x');scroll.pack(side='right',fill='y');tree.pack(fill='both',expand=True)
+        refresh();self._recording_show('timeline')
 
     def recording_debugger(self,rec,parent):
         from thebums_recording_debugger import RecordingDebugger
         debug=RecordingDebugger(rec)
-        win=tk.Toplevel(parent);win.title('Recording step debugger — simulation only');win.geometry('760x510')
-        win.configure(bg=App.BG)
+        if 'debugger' in self._recording_views:self._recording_views.pop('debugger').destroy()
+        win=tk.Frame(self._recording_body,bg=App.BG);self._recording_views['debugger']=win
         info=tk.Label(win,bg=App.BG,fg=App.TEXT,justify='left',anchor='w',font=(App.FONT,10))
-        info.pack(fill='x',padx=12,pady=8)
+        info.configure(wraplength=520);info.pack(fill='x',padx=4,pady=4)
         bar=tk.Frame(win,bg=App.BG);bar.pack(fill='x',padx=12)
         tree=ttk.Treeview(win,columns=('index','ms','action','parameters'),show='headings',height=12)
         for col,width in [('index',70),('ms',90),('action',150),('parameters',330)]:
             tree.heading(col,text=col);tree.column(col,width=width)
-        scroll=ttk.Scrollbar(win,command=tree.yview);tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right',fill='y');tree.pack(fill='both',expand=True,padx=12,pady=8)
+        hscroll=ttk.Scrollbar(win,orient='horizontal',command=tree.xview);hscroll.pack(side='bottom',fill='x')
+        scroll=ttk.Scrollbar(win,command=tree.yview);tree.configure(yscrollcommand=scroll.set,xscrollcommand=hscroll.set)
+        scroll.pack(side='right',fill='y');tree.pack(fill='both',expand=True,padx=4,pady=4)
         tree.tag_configure('breakpoint',background='#67462a',foreground='white')
         tree.tag_configure('next',background='#244b66',foreground='white')
         rows=recording.timeline(rec)
@@ -16274,17 +17358,19 @@ class MacroEditorWindow(SettingsSubpage):
                 tree.item(str(i),tags=('breakpoint',) if i in debug.breakpoints else ('next',) if i==debug.index else ())
                 refresh('Pause point updated',False)
         def reset():debug.reset();refresh('Reset (breakpoints retained)')
-        for label,cmd in [('Step',step),('Continue',advance),('Toggle pause point',breakpoint),('Reset',reset)]:
-            ttk.Button(bar,text=label,command=cmd).pack(side='left',padx=3)
-        refresh()
+        for i,(label,cmd) in enumerate([('Step',step),('Continue',advance),('Toggle pause point',breakpoint),('Reset',reset),('Back to Timeline',self.recording_timeline)]):
+            ttk.Button(bar,text=label,command=cmd).grid(row=i//3,column=i%3,sticky='ew',padx=3,pady=2)
+        refresh();self._recording_show('debugger')
 
     def convert_recording(self):
+        if not self._commit_recording_options():return
         _,text=self.build_text();meta,program,errors=parse_macro(text)
         if errors or 'recording' not in meta:self.say('Open a valid recording first.',error=True);return
+        if self._recording_shell is None:
+            self.sync_recording_editor();return
         try:
             rec,source,*_=recording.metadata(meta,program)
-            value=simpledialog.askstring('Convert a copy','Target desktop resolution',parent=self,initialvalue='1920x1080')
-            if value is None:return
+            value=self._recording_options['target'].get()
             target=recording.resolution(value)
             copy_rec=recording.convert(rec,source,target)
             path=filedialog.asksaveasfilename(parent=self,defaultextension='.rec',filetypes=[('TinyTask recording','*.rec')])
@@ -16294,6 +17380,7 @@ class MacroEditorWindow(SettingsSubpage):
         except (OSError,recording.RecordingError) as exc:self.say(str(exc),error=True)
 
     def export_pack(self):
+        if not self._commit_recording_options():return
         import thebums_macro_pack as packs
         _,text=self.build_text();meta,program,errors=parse_macro(text)
         if errors:self.show_errors(errors);return
@@ -16332,6 +17419,7 @@ class MacroEditorWindow(SettingsSubpage):
             packs.install_images(ensure_override_dir(),images)
             self.v_name.set(meta.get('name','Imported macro'));self.set_type(meta.get('type','mission'))
             self.text.delete('1.0','end');self.text.insert('1.0',text)
+            self.text.edit_modified(True);self.sync_recording_editor()
             self.say('Package imported; images isolated from native detection. Inspect before saving.',good=True)
         except (OSError,recording.RecordingError) as exc:self.say(str(exc),error=True)
 
@@ -16346,6 +17434,7 @@ class MacroEditorWindow(SettingsSubpage):
         return name, f"name: {name}\ntype: {self.v_type.get()}\n" + "\n".join(lines).rstrip() + "\n"
 
     def save(self):
+        if not self._commit_recording_options():return
         name, text = self.build_text()
         if not name:
             self.say("Give the macro a name first.", error=True)
@@ -16418,7 +17507,14 @@ class MacroEditorWindow(SettingsSubpage):
     def close(self):
         if self.rec is not None:
             return                          # recording: finish that first (the stop key)
-        if self.text.edit_modified() and not messagebox.askyesno(
+        pending = False
+        if self._recording_options is not None:
+            _,raw=self.build_text();meta,_,_=parse_macro(raw)
+            pending=any(self._recording_options[k].get()!=meta.get(field,default) for k,field,default in (
+                ('resolution','recording_resolution',''),('start','recording_start','result'),('mode','recording_mode','original'),
+                ('reconnect','recording_reconnect','off'),('chest','recording_chest','off'),('rescue','recording_rescue','off'),('scale','recording_scale','exact'),('client','recording_client',''),('timeout_rejoin','recording_timeout_rejoin','off'),('allow_shift','recording_allow_shift','off'),('recovery_after','recording_recovery_after','0'),('heatwatch','recording_heatwatch','off'),('heatlock','recording_heatlock','40'),('heatgrace','recording_heatgrace','2')))
+            pending=pending or self._recording_options['profile'].get()!=('manual' if meta.get('recording_start')=='manual' else meta.get('native_profile','manual'))
+        if (pending or self.text.edit_modified()) and not messagebox.askyesno(
                 "thebums", "Close without saving your changes?", parent=self):
             return
         self.destroy()
@@ -16446,6 +17542,7 @@ class MacroEditorWindow(SettingsSubpage):
             if 'recording' in _meta:
                 rec,*_=recording.metadata(_meta,prog)
                 msg=f"Validated {len(rec.events)} recorded events / {rec.duration_ms/1000:.3f}s · SHA-256 {rec.sha256[:12]}…"
+                if self._recording_shell is None:self.sync_recording_editor()
             else:
                 msg = f"Looks good - {count_macro_nodes(prog)} command(s)."
             missing = [n for n in macro_node_images(prog) if not image_exists(n)]
@@ -18072,7 +19169,9 @@ ASSET_LIST = (
     ("Retry button text", TEMPLATE_FILE),
     ("Retry button (whole)", ALT_RETRY_FILE),
     ("Mission start (ability 2 icon)", START_TEMPLATE_FILE),
-    ("Attack Titan Raid: Acoustic Shells (Skill 2)", ATTACK_START_FILE),
+    ("Attack Titan Raid Fritz: Acoustic Shells (Skill 2)", ATTACK_START_FILE),
+    ("Attack Titan Raid Blood: Flash Bang (Skill 2)", ATTACK_BLOOD_START_FILE),
+    ("Attack Blood: Meteoric Rain ready (Skill 4)", "attack_blood_meteoric_rain.png"),
     ("Shiki ability 4 icon", SHIKI_ABILITY4_FILE),
     ("Grabbed text", GRAB_FILE),
     ("Female Raid / Attack Titan Fritz: skip button", RAID_SKIP_FILE),
@@ -18083,6 +19182,9 @@ ASSET_LIST = (
     ("Attack Titan Raid Fritz: CHESTS", ATTACK_FINISH_FILE),
     ("Result: Completed", RESULT_FILES["completed"]),
     ("Result: Failed", RESULT_FILES["failed"]),
+    ("Raid Result: RAID COMPLETED", RAID_RESULT_FILES["completed"]),
+    ("Raid Result: RETREAT COMPLETED", RAID_RESULT_FILES["failed"]),
+    ("Raid Result: RETREAT FAILED", RAID_RESULT_FILES["retreat_failed"]),
     ("Loot: Scroll", LOOT_FILES["scroll"]),
     ("Loot: Scroll (alt)", EXTRA_LOOT_FILES["scroll"][0]),
     ("Loot: Body fragment", LOOT_FILES["body"]),
@@ -18202,6 +19304,8 @@ def asset_test_entries():
              RAID_HEATWAVE_FILE: (RAID_HEATWAVE_THRESHOLD, None, None)}
     for f in RESULT_FILES.values():
         rules[f] = (RESULT_THRESHOLD, gold_mask, None)
+    for f in RAID_RESULT_FILES.values():
+        rules[f] = (RAID_RESULT_THRESHOLD, gold_mask, None)
     for f in LOOT_FILES.values():
         rules[f] = (LOOT_THRESHOLD, None, "loot")
     rules[EXTRA_LOOT_FILES["vessel"][0]] = (LOOT_THRESHOLD, None, "loot")

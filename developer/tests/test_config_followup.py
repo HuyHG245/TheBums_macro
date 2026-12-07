@@ -72,3 +72,28 @@ def test_female_buff_mode_defaults_off_and_persists(config_env,tmp_path):
     load_nodes([function('save_timings'),function('load_timings')],e)
     e['save_timings']();e['settings']['timings']={};e['load_timings']()
     assert tv('Female Raid','buff_before_shift') is True
+
+
+def test_attack_blood_opening_config_defaults_and_persistence(config_env,tmp_path):
+    e=config_env; fam=e['ATTACK_BLOOD_KEY']; tv=e['tv']
+    e['settings']['family']=fam
+    defaults={'raid_entry_wait':3.,'flash_to_chaos_delay':0.}
+    fields={f[0] for f in e['edit_config_fields'](fam,fam)}
+    assert set(defaults)<=fields
+    obsolete={'right_dash_spam_time','after_flash_bang','right_dash_cooldown','flash_to_camera_delay','camera_down_time','camera_down_pixels','camera_down_settle','after_back_dash'}
+    assert not (obsolete | {'skill1_interval'}) & fields
+    movement_fields={f[0] for f in e['edit_config_fields'](fam,'Movement')}
+    assert 'tap_gap' in movement_fields and not {'dash_hold','dash_gap'} & movement_fields
+    e['apply_timings']({fam:{k:4. for k in obsolete}})
+    assert {k:tv(fam,k) for k in defaults}==defaults
+    updated={'raid_entry_wait':2.4,'flash_to_chaos_delay':.2}
+    e['apply_timings']({fam:{**updated,'_movement':{'dash_hold':[.06,.08],'dash_gap':[.04,.06],'tap_gap':[.07,.09]}}})
+    path=tmp_path/'config.json'
+    e.update(os=os,json=json,_save_lock=threading.Lock(),config_path=lambda:str(path),log=lambda s:pytest.fail(s),CONFIG_FILE='config.json')
+    load_nodes([function('save_timings'),function('load_timings')],e)
+    e['save_timings']();e['settings']['timings']={};e['load_timings']()
+    assert {k:tv(fam,k) for k in updated}==updated
+    assert tv('Movement','tap_gap')==(.07,.09)
+    e['settings']['family']=e['ATTACK_FRITZ_KEY']
+    assert tv('Movement','dash_gap')==e['UNIVERSAL_DASH_PRESS_GAP']
+    assert tv(e['ATTACK_FRITZ_KEY'],'right_dash_cooldown')==1.3

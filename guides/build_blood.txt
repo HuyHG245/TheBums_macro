@@ -1,5 +1,8 @@
 # Blood awakening Build
 
+> **Locked Until Update** — Blood Awakening mechanics changed. This built-in macro cannot be started. The old guide and settings are retained for future repair.
+
+
 ## SKill Layouts
 ![image](images/layout_blood.png)
 
