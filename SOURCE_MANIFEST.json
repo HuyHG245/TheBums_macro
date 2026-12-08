@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "version": "1.5.6",
+  "version": "1.5.6.1",
   "files": {
     ".gitignore": {
       "bytes": 2219,
       "sha256": "a1306e67d80d72d39b8e6655a08cfa8a5b147117b20a6faa207c92da78026a51"
     },
     "README.md": {
-      "bytes": 34406,
-      "sha256": "3d16734b50e251fc54672d5741485767859de0961d96a5aa79910c27f8017561"
+      "bytes": 34865,
+      "sha256": "2d4cc95752064ce9053a1e3fdee47cb11ce8f8a40dee64196806a79e31044707"
     },
     "README_RECORDING_UI_RESCUE_PATCH.txt": {
       "bytes": 1788,
@@ -222,6 +222,10 @@
       "bytes": 513,
       "sha256": "d440ac9310bf061750dfa46c43458a5b61ab5acb0ad67ebb07b149a62395d681"
     },
+    "developer/V156_CONFIGURABLE_RAID_MOVEMENT_TIMING_HANDOVER.md": {
+      "bytes": 1833,
+      "sha256": "58d9ef27f968f56dc28f78506dafbfb07bd06bf32489a37a57982c5fc4c60286"
+    },
     "developer/V156_HANDOVER.md": {
       "bytes": 1164,
       "sha256": "46731fec9f2ec01c4e8a61bbb5dffa6ed92ed16aae1900888cf2d25f97d4ebc5"
@@ -419,8 +423,8 @@
       "sha256": "99eaf6cad7f567e240956182503f07a622cb20504326b14c5eb1e2813351d466"
     },
     "developer/tests/test_attack_optimized_v156.py": {
-      "bytes": 10000,
-      "sha256": "b887ad3289fd53b11d3c256d3bca690cdb09446a76971cbf4936e53e0d6f817e"
+      "bytes": 10296,
+      "sha256": "8f9e3872c03c992eea7837b52a1505ec0cce0b52bff804e542f17fc446802191"
     },
     "developer/tests/test_backwards_movement.py": {
       "bytes": 2587,
@@ -449,6 +453,10 @@
     "developer/tests/test_config_followup.py": {
       "bytes": 5474,
       "sha256": "45b82281a98145bab7d8630faf0b8bab4da1991297c14a59a86ac406f2a71f76"
+    },
+    "developer/tests/test_configurable_raid_movement_timing_v156.py": {
+      "bytes": 4039,
+      "sha256": "7d8cb6a65e1278ac3fcb75a396c6b07c71c8aeac86cff0fd2639baf0b7da2353"
     },
     "developer/tests/test_connection_failed_error2.py": {
       "bytes": 3017,
@@ -683,8 +691,8 @@
       "sha256": "58d3a48de81a2b3af34db2525c8061ecb9a8f2fa13fe524e1ef9b2145106e835"
     },
     "grid114/profile_analytics.py": {
-      "bytes": 6572,
-      "sha256": "fb62d5ba555898d0006415a7783ac5f463d0c042780e230df01fbd646d244a25"
+      "bytes": 6855,
+      "sha256": "b859c4e7bf18171148a934593d96eb6ae5b5852bcc6e7275c0623e63b21dc58d"
     },
     "grid114/result_grid_replay.py": {
       "bytes": 2580,
@@ -755,8 +763,8 @@
       "sha256": "94632be9ed9364dfd8ca0c83901a83ef314a3828275d1ee73d9dc9f517fc88ff"
     },
     "guides/build_attack_titan_blood_optimized.txt": {
-      "bytes": 3196,
-      "sha256": "4b40566ec79a8e532046a7fe4378a5f9ab247904e35abf3a8cd5206ef4603384"
+      "bytes": 3516,
+      "sha256": "6f6e3b3f51a04e6f73464a1d06fecec328c488b2cbc15a0dde776bea7f1233a6"
     },
     "guides/build_blood.txt": {
       "bytes": 950,
@@ -1415,8 +1423,8 @@
       "sha256": "2268426d46a536708eceff81aea4c5ca9d0ada1ffd91f72d7aef8a8e834377ed"
     },
     "main.py": {
-      "bytes": 1035875,
-      "sha256": "8debe70cc7da8bb7b6a65b331f472194358fe72e4964a4c51ef49c189ea6cb0f"
+      "bytes": 1038666,
+      "sha256": "d605d1f987f4c5bafd86c1fc847a9eec8309063a5eb4fe95170f2ac6eb419b88"
     },
     "raid_vision.py": {
       "bytes": 20898,
@@ -1600,7 +1608,7 @@
     },
     "version_info.txt": {
       "bytes": 642,
-      "sha256": "bea666f7acaf56e97136cf29db4d3de25807333b7464829e5b3c29ff54c8dd24"
+      "sha256": "c0a700a01bdfb4a7b16ddb8776178d6be5bf2272eb051f0bf81a52fb5f25feae"
     }
   }
 }

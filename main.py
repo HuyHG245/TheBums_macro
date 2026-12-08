@@ -204,7 +204,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.5.6"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.5.6.1"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -810,6 +810,9 @@ CONFIG_FIELDS[ATTACK_BLOOD_KEY] += [
 ]
 CONFIG_FIELDS[ATTACK_OPTIMIZED_KEY] = [f for f in CONFIG_FIELDS[ATTACK_BLOOD_KEY]
     if f[0] not in ("raid_entry_wait", "flash_to_chaos_delay", "shift_spam_interval", "skill3_interval", "skill5_interval")]
+CONFIG_FIELDS[ATTACK_OPTIMIZED_KEY].append(
+    _f("raid_entry_wait", "Wait after Raid detected", "sec", 0.0, 0, 30, "Before Shift",
+       "Stand still after verified Chaos HUD and before D-D. Zero starts immediately; original opening cadence is unchanged."))
 # Female: Skill 1 disabled; Skills 3/5 use visual readiness, not fixed timers.
 # Female Heatwave: verified cooldown -> 40s monotonic lock -> visual Ready retry.
 CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.items()}
@@ -1305,7 +1308,8 @@ settings = {
     "family": DEFAULT_FAMILY,
     "theme": DEFAULT_THEME,
     "move_shifted": DEFAULT_MOVE_SHIFTED,   # Left / Right / Straight (W) / Backwards (S) / Stand
-    "move_shifted_repeat": False,  # opt-in tap once per second instead of continuous hold
+    "move_shifted_repeat": False,  # opt-in repeated taps instead of continuous hold
+    "move_shifted_interval": 1.0,  # seconds between movement tap starts
     "timings": {},          # Edit configs: {section: {key: value}} - only what the user changed
     "failsafe": dict(DEFAULT_FAILSAFE),     # stuck-mission rescue: time before it triggers + click spot
     "reconnect": {"enabled": False, "spots": {}, "click_delay": RECONNECT_CLICK_DELAY,
@@ -1371,6 +1375,13 @@ def apply_settings():
     MONITOR_INDEX = max(1, int(settings["monitor"]))
 
 
+def clean_move_shifted_interval(value):
+    """Finite seconds between tap starts; invalid values are not saved."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and .1 <= value <= 60.:
+        return float(value)
+    return None
+
+
 def load_settings(saved):
     """Merge the "settings" part of the json into the defaults (bad values are ignored)."""
     if not isinstance(saved, dict):
@@ -1401,6 +1412,10 @@ def load_settings(saved):
         settings["move_shifted"] = saved["move_shifted"]
     if isinstance(saved.get("move_shifted_repeat"), bool):
         settings["move_shifted_repeat"] = saved["move_shifted_repeat"]
+    if "move_shifted_interval" in saved:
+        interval = clean_move_shifted_interval(saved["move_shifted_interval"])
+        if interval is not None:
+            settings["move_shifted_interval"] = interval
     apply_timings(saved.get("timings"))     # only present in older stats files (now config.json)
     fs = saved.get("failsafe")
     if isinstance(fs, dict):
@@ -9567,7 +9582,7 @@ def shifted_movement_key():
 
 def shifted_movement_pulse(key, next_due, *, eligible=True):
     """Single synchronous short tap, no new detector or blocking one-second wait.
-    Return the next deadline. No catch-up burst after cutscene/lag/pause.
+    Return the next deadline using the configured interval. No catch-up burst after cutscene/lag/pause.
     """
     if not eligible or not key or any(state.get(k) for k in (
             'quit','paused','reconnecting','rescuing','retry_processing',
@@ -9581,7 +9596,7 @@ def shifted_movement_pulse(key, next_due, *, eligible=True):
         time.sleep(.04)
     finally:
         pydirectinput.keyUp(key)
-    return now + 1.0
+    return now + settings.get("move_shifted_interval", 1.0)
 
 
 def shift_sequence(fam=None):
@@ -9676,7 +9691,7 @@ def shift_sequence(fam=None):
     hold_key = {"Right": KEY_STRAFE_D, "Left": KEY_STRAFE, "Straight": "w", "Backwards": "s"}.get(move)
     repeat_move = settings.get("move_shifted_repeat") is True
     next_move = 0.
-    hold_txt = ((f"tapping {hold_key.upper()} every 1s" if repeat_move else f"holding {hold_key.upper()}")
+    hold_txt = ((f"tapping {hold_key.upper()} every {settings.get('move_shifted_interval', 1.0):g}s" if repeat_move else f"holding {hold_key.upper()}")
                 if hold_key else "standing still")
     log(f"Ability 5 over and over + {hold_txt} (until the mission ends "
         f"or the mission passes {mission_timeout():g}s)")
@@ -10900,7 +10915,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
     pulse_key = shifted_movement_key() if settings.get('move_shifted_repeat') is True else None
     next_move = 0.
     if pulse_key:
-        log(f"Move While Shifted: tapping {pulse_key.upper()} every 1s (verified Colossal HUD)")
+        log(f"Move While Shifted: tapping {pulse_key.upper()} every {settings.get('move_shifted_interval', 1.0):g}s (verified Colossal HUD)")
     while True:
         if first_frame is not None:
             frame, first_frame = first_frame, None
@@ -11659,6 +11674,14 @@ def attack_optimized_routine():
             first = entry
         state['retry_guard_until'] = 0
         state.pop('optimized_terminal_candidate', None)
+        entry_wait = tv(settings['family'], 'raid_entry_wait')
+        if entry_wait > 0 and not detector.observe_skills(first)[0]:
+            raid_phase(0, 'Raid entry wait', f'Standing still for {entry_wait:g}s after Chaos detection')
+            log(f'Optimized Attack: verified Chaos; waiting {entry_wait:g}s before exact opening')
+            # Keep native Skip, terminal and recovery handling active; require a
+            # new human marker after the deadline (or skip opening if already shifted).
+            first = optimized_wait_marker(detector, human=True, allow_colossal=True,
+                                          earliest=time.monotonic()+entry_wait)
         if not detector.observe_skills(first)[0]:
             raid_phase(1, 'Optimized opening', 'D-D → 1 ×3 → 2 ×3 → 5 ×8')
             try:
@@ -16175,8 +16198,13 @@ class SettingsWindow(tk.Frame):
                                               self.on_move_shifted_pick)
         self.move_shifted_dd.pack(fill="x")
         self.v_move_shifted_repeat = tk.BooleanVar(value=settings.get('move_shifted_repeat', False))
-        self.check(ms, "Tap movement key every 1s", self.v_move_shifted_repeat, self.commit)
-        self.hint(ms, "OFF: existing movement behavior. ON: short repeated taps in shifted combat, including Female/Attack Raid. Stand never sends a movement key.")
+        self.check(ms, "Tap movement key repeatedly", self.v_move_shifted_repeat, self.commit)
+        self.hint(ms, "Movement tap interval (seconds)")
+        self.v_move_shifted_interval = tk.StringVar(value=f"{settings.get('move_shifted_interval', 1.0):g}")
+        self.entry(ms, self.v_move_shifted_interval)
+        self.v_move_shifted_interval.trace_add("write", lambda *_: self.save_soon())
+        self.hint_move_shifted_interval = self.hint(ms, "0.1–60 seconds between tap starts; default 1.0s.")
+        self.hint(ms, "OFF: existing movement behavior. ON: short repeated taps in shifted combat, including Female/Attack Raid. Stand never sends a movement key. Interval is used only when repeated taps are ON.")
 
         # section 3: failsafe (stuck-mission rescue) - or, while Female Raid is picked, the chest
         # spots. One slot that is rebuilt when the config changes (the variables live on).
@@ -16949,6 +16977,17 @@ class SettingsWindow(tk.Frame):
         settings["move_shifted"] = ms if ms in MOVE_SHIFTED_OPTIONS else DEFAULT_MOVE_SHIFTED
         if hasattr(self, 'v_move_shifted_repeat'):
             settings['move_shifted_repeat'] = bool(self.v_move_shifted_repeat.get())
+        if hasattr(self, 'v_move_shifted_interval'):
+            try:
+                interval = clean_move_shifted_interval(float(self.v_move_shifted_interval.get().strip().replace(',', '.')))
+            except ValueError:
+                interval = None
+            if interval is not None:
+                settings['move_shifted_interval'] = interval
+            self.hint_move_shifted_interval.configure(
+                text=('0.1–60 seconds between tap starts; default 1.0s.' if interval is not None
+                      else f"Invalid interval. Keeping {settings.get('move_shifted_interval', 1.0):g}s (enter 0.1–60)."),
+                fg=App.SUB if interval is not None else '#f87171')
         fs = settings["failsafe"]
         try:
             fs["minutes"] = min(MAX_FAILSAFE_MINUTES, max(0, int(self.v_fs_min.get())))

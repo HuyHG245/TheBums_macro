@@ -36,6 +36,9 @@ def profile_signature(settings):
     snapshot = {k: settings.get(k) for k in PROFILE_KEYS}
     if settings.get('move_shifted_repeat') is True:
         snapshot['move_shifted_repeat'] = True  # preserve old signatures when disabled
+        interval = settings.get('move_shifted_interval', 1.0)
+        if isinstance(interval, (int, float)) and not isinstance(interval, bool) and .1 <= interval <= 60. and interval != 1.:
+            snapshot['move_shifted_interval'] = float(interval)  # preserve old 1s signatures
     snapshot['configured_modifiers'] = configured_modifiers(settings)
     try:
         data = json.dumps(snapshot, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()

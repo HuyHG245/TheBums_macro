@@ -29,14 +29,14 @@ Skill 5: **Titan Shifting** — required. Keep all five slots as pictured.
 Select **Attack Titan Raid Blood Awakening Optimized** directly under Settings > Macros > Abilities. No TinyTask file, custom macro, import or coordinate conversion is required. Use Windows Standard Mode, Roblox in the foreground, and the default D, E and 1–5 keybinds. Auto skip cutscenes is ON by default. Set optional chest locations in Settings > Macros if opening chests.
 
 ## Raid Automation
-1. Native Skip presses E while the opening Skip control is verified. When Skip clears and slot 2 Chaos and human HUD anchors are verified, the macro starts immediately. No fixed loading delay or opening E spam.
+1. Native Skip presses E while the opening Skip control is verified. When Skip clears and slot 2 Chaos and human HUD anchors are verified, the macro starts immediately by default. Optional Edit configs > Before Shift > Wait after Raid detected (0–30s) adds a stationary pause with live visual checks before the exact opening. No fixed loading delay or opening E spam.
 2. Exact recorded opening: D-D, Skill 1 x3, Skill 2 x3, Skill 5 x8. Relative timing and key-down/up durations match the extracted sequence.
 3. Confirm Colossal form (two captures) immediately after the opening, without the recorded 19.610s gap. If already in Colossal form on Start, skip the human opening. When Seismic Shock (Skill 5) is visually Ready, press it immediately. Require two fresh observations of a matching dim Skill 5 icon with cooldown timer and a bright form anchor after dispatch. Missing icons or an already-dark icon before dispatch do not count. Retry only on verified Ready, at least 0.75s apart.
 4. Only after the Seismic Shock visual cooldown ACK, native After Shift combat takes over. Priority **4 > 5 > 3**, with Female-style visual cooldown ACK and confirmed 40-second Heatwave lock. Skill 1 is never used in native After Shift. No remaining recorded Skill 4/E/W or Skill 3/5 sequence is replayed.
 5. Native Finish, optional chest collection, Retry, raid stats and reconnect manage the next raid. A terminal result stops opening actions and combat; no partial replay mid-raid. If a stage is interrupted, wait for verified form/result or native recovery.
 
 ## Edit configs
-Only applicable cutscene, chest and detection settings are exposed. The extracted opening cadence is built into the macro and not edited through Custom Macro. The existing Attack Blood Awakening and all TinyTask modes remain available.
+Applicable cutscene, chest, detection and optional raid-entry wait settings are exposed. Settings > Macros > Move While Shifted has a global repeated-tap interval (0.1–60s; default 1s); it does not alter the extracted opening. The extracted opening cadence is built into the macro and not edited through Custom Macro. The existing Attack Blood Awakening and all TinyTask modes remain available.
 
 ## Test candidate
 The key sequence is derived from actual recording input; the first and second Skill 5 blocks are interpreted as Shift and Seismic Shock respectively. The second recorded Skill 5 block is retained as historical cadence data only; the runtime uses visual Ready and cooldown confirmation instead. Actual damage is not established by visual cooldown alone. Windows playtest required to validate Chaos recognition and raid clear rate.

@@ -103,7 +103,8 @@ def test_image_gate(frames,human,earliest,wanted):
 
 
 @pytest.mark.parametrize("already_colossal",[False,True])
-def test_built_in_handoff_and_chest_routing(already_colossal):
+@pytest.mark.parametrize("entry_wait",[0.,2.5])
+def test_built_in_handoff_and_chest_routing(already_colossal,entry_wait):
     clock=Clock();calls=[];s={};det=SimpleNamespace(observe_skills=lambda f:(f=="colossal",None,None,None));area={};target=(1,2)
     class Chest(Exception):pass
     api=SimpleNamespace(resolve=lambda:target,backend=SimpleNamespace(geometry=lambda:area),recording_input=lambda _:object())
@@ -111,16 +112,20 @@ def test_built_in_handoff_and_chest_routing(already_colossal):
         calls.append(('gate',kw));clock.t=max(clock.t,kw.get('earliest',0.));return 'colossal' if already_colossal or not kw.get('human') else 'human'
     def stage(rows,*a):calls.append(('stage',rows));clock.t+=rows[-1][0]/1000
     def combat(d,first):calls.append(('native',first));raise Chest
-    e=load(['attack_optimized_routine'],dict(IS_WIN=True,_background_run_enabled=False,KEY_STRAFE_D='d',KEY_GRAB='1',KEY_ABILITY_1ST='2',KEY_ABILITY_2ND='3',KEY_ABILITY_3RD='4',KEY_ABILITY_LAST='5',KEY_RAID_SKIP='e',ColossalHUD=lambda *a:det,_raid_templates={},tv=lambda *a:.8,settings={'family':FAMILY},FAMILY_LABELS={FAMILY:FAMILY},_raid={},raid_phase=lambda *a:None,_guard_standard_input=lambda *a:None,_StandardFocusAPI=lambda:api,_monitor={'width':1920,'height':1080},optimized_wait_marker=gate,optimized_play_stage=stage,optimized_seismic_until_confirmed=lambda *a:calls.append(("seismic_ack",clock.t)),blood_colossal_priority=combat,AttackTitanChestFound=Chest,attack_titan_chests=lambda:calls.append('chest'),state=s,time=clock,recording=rec,log=lambda *a:None))
+    e=load(['attack_optimized_routine'],dict(IS_WIN=True,_background_run_enabled=False,KEY_STRAFE_D='d',KEY_GRAB='1',KEY_ABILITY_1ST='2',KEY_ABILITY_2ND='3',KEY_ABILITY_3RD='4',KEY_ABILITY_LAST='5',KEY_RAID_SKIP='e',ColossalHUD=lambda *a:det,_raid_templates={},tv=lambda f,k:entry_wait if k=='raid_entry_wait' else .8,settings={'family':FAMILY},FAMILY_LABELS={FAMILY:FAMILY},_raid={},raid_phase=lambda *a:None,_guard_standard_input=lambda *a:None,_StandardFocusAPI=lambda:api,_monitor={'width':1920,'height':1080},optimized_wait_marker=gate,optimized_play_stage=stage,optimized_seismic_until_confirmed=lambda *a:calls.append(("seismic_ack",clock.t)),blood_colossal_priority=combat,AttackTitanChestFound=Chest,attack_titan_chests=lambda:calls.append('chest'),state=s,time=clock,recording=rec,log=lambda *a:None))
     e['attack_optimized_routine']()
     assert calls[0][1]['human'] is True
     assert calls[0][1]['allow_colossal'] is True
     if already_colossal:
         assert calls[1:]==[('seismic_ack',0.),('native',None),'chest']
     else:
-        assert calls[1]==('stage',OPENING) and calls[2]==('gate',{})
-        assert calls[3]==('seismic_ack',pytest.approx(8.484))
-        assert calls[4:]==[('native',None),'chest']
+        offset=1
+        if entry_wait:
+            assert calls[1]==('gate',{'human':True,'allow_colossal':True,'earliest':entry_wait})
+            offset+=1
+        assert calls[offset]==('stage',OPENING) and calls[offset+1]==('gate',{})
+        assert calls[offset+2]==('seismic_ack',pytest.approx(8.484+entry_wait))
+        assert calls[offset+3:]==[('native',None),'chest']
 
 
 def test_builtin_family_and_config_and_guide_registration():
