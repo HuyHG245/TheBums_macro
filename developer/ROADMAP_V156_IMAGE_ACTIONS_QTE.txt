@@ -1,0 +1,30 @@
+P0 MILESTONE UPDATE — ATTACK TITAN RAID BLOOD AWAKENING OPTIMIZED (v1.5.6)
+Implemented separate built-in mode; 56 exact keyboard events after initial E and through the second Skill 5 block. Native Skip, Chaos entry, verified Colossal gate and native Female-style Heatwave ACK/40s lock with priority 4 > 5 > 3. Existing Image-driven Custom mode remains available. Offline regression 398 passed / 17 skipped; Windows gameplay and EXE pending. P1 Predictive Female QTE remains planned, not implemented. Other workstreams and v1.5.5 release baseline unchanged.
+
+THE BUMS MACRO — DEVELOPMENT ROADMAP v1.5 (CURRENT PRIORITY ADDENDUM)
+Updated: 2026-12-08 (Asia/Bangkok)
+
+This addendum supersedes dated priorities/status in the preserved v1.4 roadmap below and older handovers, not their historical evidence or project rules.
+Release baseline: v1.5.5 TinyTask Terminal Restart Hotfix, frozen at user request. Local release bundle prepared in preceding work; remote main/release not independently reverified in this milestone. Do not modify main without explicit authorization. Candidate: v1.5.6 Image-driven Attack Actions & Adaptive Raid Entry, isolated source ZIP; not a published release.
+
+P0 — ATTACK RAID IMAGE-DRIVEN ACTIONS [IMPLEMENTED, OFFLINE VALIDATION; WINDOWS PLAYTEST PENDING]
+- Compile a supported Attack Result-origin recording into native visual Retry plus exact keyboard-event sequence. Reject unsupported layouts instead of silently dropping combat input.
+- Real private attack_raid.rec: 344 events / 111.500 s; 70 opening mouse events replaced by verified native Retry; 22.187 s loading gap removed; 274 keyboard events / 86.625 s relative timing retained. Preserve recorded repeats, key-down/up pairs, interleaving, overlapping holds and intra-stage gaps. Original recording bytes unchanged; no private recording distributed.
+- Visual gate 1: two fresh captures confirm cutscene Skip or Human HUD after verified Retry/departure. E starts at that marker, not a fixed loading delay. Visual gate 2: Human HUD before first D; no D during detected cutscene. Visual gate 3: Colossal HUD before first 4/E block. At each later gate preserve the original planned deadline and rebase only the remaining timeline if verification takes time; no catch-up burst. Entry timeout 60s, later gates 20s. Never send unverified combat input at a timed-out gate.
+- Reuse native terminal recognition, Finish/Retry loop, opt-in Heatwave lock/watchdog and Colossal fallback 4 > 5 > 3. Preserve strict focus/geometry checks; require matching physical keys (1–5, E, D, W). Existing Original and Smart Handoff remain available. Image-driven mode needs no recorded absolute mouse coordinates and is limited to the verified Attack opening pattern, not a universal compiler.
+- Acceptance on Windows: repeated fast/slow loading, actual HUD timing, successful opening and Shift; compare damage, clear rate and cycle time with original recording. Test early defeat, Finish/Retry, loss of focus, reconnect and Heatwave takeover. No claims of live success until user playtest.
+
+P1 — FEMALE RAID PREDICTIVE QTE TIMING ENGINE [PLANNED, NOT IMPLEMENTED]
+- User requirement: WASD key random; outer Timing Box contracts into fixed Target Box; pressing before valid containment is failure, as is pressing too late. Detect geometry and timing, not merely the key. Preserve Auto Skip default and Manual option; QTE opt-in, opening Female cutscene only.
+- Extract W/A/S/D templates and annotate real video frames. Identify fixed box and moving box, edges, center alignment, relative containment, contraction trend; ROI search then local tracking, fallback broader scan. Account for changing background, UI scaling, repeated same key and stale/duplicate captures.
+- Visual-first gate: dispatch exactly one key when valid containment is confirmed and still fresh, with Stop/focus guard, guaranteed key release and no random spam. Track success/failure feedback; distinct QTE IDs and reset at cutscene end. No simultaneous native input/Skip or combat.
+- Benchmark MSS vs DXGI, actual distinct render frames and end-to-end p50/p95/p99 capture/detect/dispatch latency; target 120–240 FPS if hardware/render support, detector P95 <5ms as a goal only. Source video 30 FPS cannot establish millisecond acceptance window or actual input latency. Need high-FPS samples and ground truth before tuning.
+- Predictive latency compensation only after calibration of valid timing window and observed success/failure, default off until verified. Model contraction speed and uncertainty; do not send early merely because a prediction says it might work. Build QTE simulator for randomized keys, position, animation curve, window and latency; test no duplicate/wrong/out-of-cutscene input. Windows playtest before enabling/release; >99% success is a goal, not established.
+
+P2 — General Adaptive Checkpoints and Recording-to-Native Compiler [PLANNED]
+- Expand supported layouts beyond current Attack pattern only with real fixtures. Editable checkpoints and action blocks, validated timing, HUD/skill gates, preview/dry run, resolution/DPI testing, preserve raw recordings. Do not erase intentional movement, repeated keys, or interleaving. Review where event-timing fidelity and state-driven recovery should take precedence.
+
+P3 — Cumulative release readiness [PENDING]
+- Complete relevant and full regression, real Windows build/EXE/update/rollback and long-run gameplay; do not publish without acceptance. Existing Analytics Grid and Hybrid AI workstreams remain independent; OpenCV primary, preserve models/datasets and research branch. Record source hash, changes, evidence, skipped tests, limitations and release state in handover.
+
+----- HISTORICAL ROADMAP v1.4 (retained verbatim; current priorities above override historical status) -----

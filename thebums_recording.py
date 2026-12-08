@@ -170,7 +170,7 @@ def metadata(meta,program):
         raise RecordingError('Recorded mouse position outside source resolution')
     start=meta.get('recording_start','result'); mode=meta.get('recording_mode','original')
     if start not in ('result','cutscene','hud','manual'):raise RecordingError('Unknown recording start point')
-    if mode not in ('original','hybrid'):raise RecordingError('Unknown recording playback mode')
+    if mode not in ('original','hybrid','image'):raise RecordingError('Unknown recording playback mode')
     if meta.get('recording_chest','off') not in ('off','finish','free'):raise RecordingError('Unknown recording chest policy')
     if meta.get('recording_reconnect','off') not in ('on','off'):raise RecordingError('Unknown recording reconnect policy')
     kind=meta.get('type','mission'); profile=meta.get('native_profile','legacy')
@@ -183,6 +183,9 @@ def metadata(meta,program):
             raise RecordingError('Manual playback requires Original mode, Chest and Reconnect off')
     elif profile=='legacy':
         raise RecordingError('Choose a native profile or Manual start for arbitrary recordings')
+    if mode=='image':
+        if kind!='raid' or profile!='attack' or start!='result':raise RecordingError('Image-driven actions require Attack Raid and Result start')
+        compile_attack_actions(rec)
     rescue=meta.get('recording_rescue','off')
     if rescue not in ('off','attack_shift'):
         raise RecordingError('Unknown recording combat fallback')
@@ -200,9 +203,9 @@ def metadata(meta,program):
     try:checkpoint=float(meta.get('recording_recovery_after','0'))
     except (TypeError,ValueError) as exc:raise RecordingError('Expected raid finish must be seconds') from exc
     if not math.isfinite(checkpoint) or not 0<=checkpoint<=3600:raise RecordingError('Expected raid finish must be 0–3600 seconds')
-    if checkpoint and (rescue!='attack_shift' or mode!='hybrid'):raise RecordingError('Progress checkpoint requires Smart handoff and Attack fallback')
+    if checkpoint and (rescue!='attack_shift' or mode not in ('hybrid','image')):raise RecordingError('Progress checkpoint requires Smart handoff and Attack fallback')
     monitor=meta.get('recording_heatwatch','off')
-    if monitor not in ('on','off') or (monitor=='on' and (mode!='hybrid' or profile!='attack' or kind!='raid' or start=='manual')):
+    if monitor not in ('on','off') or (monitor=='on' and (mode not in ('hybrid','image') or profile!='attack' or kind!='raid' or start=='manual')):
         raise RecordingError('Heatwave watchdog requires Attack Raid and Smart handoff')
     try: lock=float(meta.get('recording_heatlock','40')); grace=float(meta.get('recording_heatgrace','2'))
     except (ValueError,TypeError):raise RecordingError('Heatwave lock/grace must be seconds')
@@ -321,6 +324,44 @@ def retry_prefix(rec):
                 held.discard(button)
                 if button=='left':clicked=True
     return None
+
+
+@dataclass(frozen=True)
+class AttackActionPlan:
+    actions: Recording
+    prefix: int
+    loading_ms: int
+    gates: tuple
+
+
+def compile_attack_actions(rec):
+    """Compile a supported Attack opening into exact keyboard actions.
+
+    No arbitrary semantic inference: result-click prefix, E opening, D-D,
+    1/2/5 opening and first 4 are required. All subsequent key events remain
+    byte-for-byte identical. Gate boundaries must have no held input.
+    """
+    prefix=retry_prefix(rec)
+    if prefix is None:raise RecordingError('Image-driven actions need a balanced Retry mouse block and loading gap')
+    suffix=rec.events[prefix:]
+    if any(e.message not in KEY_MSG for e in suffix):
+        raise RecordingError('Image-driven Attack actions support keyboard-only combat after Retry')
+    keys=set();downs=[];boundaries={}
+    for i,e in enumerate(suffix):
+        key=e.key();vk=key[0]
+        if vk not in map(ord,'ED12345W'):raise RecordingError('Unsupported key in Attack action sequence')
+        if e.message in (0x100,0x104):
+            if not keys and vk not in boundaries:boundaries[vk]=i
+            keys.add(key);downs.append(vk)
+        else:keys.discard(key)
+    runs=[]
+    for vk in downs:
+        if not runs or runs[-1]!=vk:runs.append(vk)
+    if runs[:6]!=list(map(ord,'ED1254')) or downs.count(ord('D'))!=2 or any(ord(k) not in boundaries for k in 'D4'):
+        raise RecordingError('Unsupported Attack opening: expected E, D-D, 1, 2, 5, 4 in order')
+    actions=parse(b''.join(e.bytes() for e in suffix))
+    return AttackActionPlan(actions,prefix,suffix[0].elapsed_ms-rec.events[prefix-1].elapsed_ms,
+                            ((boundaries[ord('D')],'human'),(boundaries[ord('4')],'colossal')))
 
 
 def client_rect(value, size):

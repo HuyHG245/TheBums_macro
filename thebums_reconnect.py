@@ -1300,8 +1300,11 @@ class ImageReconnectFlow:
                       ('Create Mission','create','start')]
         return route
 
-    def run(self):
+    def run(self, *, from_menu=False):
         route=self._route()
+        # Caller has independently verified the main menu after AFK CLAIM.
+        # Keep every server/code/lobby/create receipt, but Slot A is already selected.
+        if from_menu:route=route[1:]
         if not self.adaptive_enabled:
             return self._run_legacy_route(route)
         from thebums_adaptive_reconnect import Controller, StateScanner, Redirect

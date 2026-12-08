@@ -302,13 +302,14 @@ class ColossalHUD:
         return (True,self.state(frame,'heat_ready',x+169*s,y,s),
                 self.state(frame,'seismic_local',x+253*s,y,s))
 
-    def female_heat_state(self, anchor, observation):
+    def female_heat_state(self, anchor, observation, *, key="heat_ready"):
         """Strong dark evidence: a dim Heatwave icon with visible gold timer
         text, next to a bright, verified form-2 anchor. An overlay dimming the
         HUD or a poorly matched slot is UNKNOWN, not an activation ACK.
-        The regular Ready threshold and other raid detectors stay unchanged.
+        The optional key is used only by the Optimized Seismic ACK. The
+        default Heatwave behavior and thresholds remain unchanged.
         """
-        value = self.patch_state('heat_ready', observation)
+        value = self.patch_state(key, observation)
         if value is not False:
             return value
         patch, tpl, score = observation
@@ -355,6 +356,26 @@ class ColossalHUD:
         return (True,self.female_heat_state(obs[0],obs[2]) if strict_heat else self.patch_state('heat_ready',obs[2]),
                 self.state(frame,'seismic_local',x+253*s,y,s),
                 self.patch_state('form3',obs[1]))
+
+
+    def observe_optimized_seismic(self, frame):
+        """Optimized-only strict ACK: actual dim Skill 5 and visible timer.
+
+        A missing icon or globally dimmed HUD is unknown, never confirmation.
+        Reuse the existing timer/brightness guard without changing other modes.
+        """
+        hud, _, _, _ = self.observe_skills(frame)
+        if not hud:
+            return False, None
+        x,y,s = self.geometry
+        anchor = self.patch(frame,'form2',x,y,s)
+        patch = self.patch(frame,'seismic_local',x+253*s,y,s)
+        # Require a bright form anchor for both ready and cooldown decisions.
+        a,t,score = anchor
+        ratio = self.brightness(a,t)
+        if score < .80 or ratio is None or ratio < .65:
+            return True, None
+        return True, self.female_heat_state(anchor, patch, key='seismic_local')
 
 
 class AttackBloodSkipScanner:

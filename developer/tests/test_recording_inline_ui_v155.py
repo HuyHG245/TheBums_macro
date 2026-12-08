@@ -128,3 +128,15 @@ def test_readable_choices_roundtrip_and_inline_guide(editor):
     choose('profile','mission');assert str(e._recording_fields['rescue'].cget('state'))=='disabled'
     assert e._recording_options['rescue'].get()=='off' and e._recording_options['chest'].get()=='off'
     assert not any(isinstance(w,tk.Toplevel) for w in widgets(root))
+
+
+def test_image_mode_ui_validates_and_preserves_source(editor):
+    from test_image_attack_actions_v156 import sample as attack_sample
+    root,e,env,path=editor
+    path.write_bytes(attack_sample().raw());e.import_tinytask();root.update()
+    opts=e._recording_options;opts['profile'].set('attack');opts['start'].set('result');opts['mode'].set('image');opts['heatwatch'].set('on');opts['chest'].set('finish');root.update()
+    assert str(e._recording_fields['scale'].cget('state'))=='disabled'
+    assert e._commit_recording_options(notify=True)
+    m,_,errors=env['parse_macro'](e.build_text()[1]);assert not errors and m['recording_mode']=='image'
+    assert env['recording'].decode(m['recording']).raw()==path.read_bytes()
+    opts['profile'].set('female');root.update();assert opts['mode'].get()=='hybrid'

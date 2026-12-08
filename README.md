@@ -1,3 +1,5 @@
+**v1.5.6 Image-driven Attack Actions & Adaptive Raid Entry (source test candidate):** choose the new Image-driven Attack actions playback mode for supported Attack Result-origin recordings. Native visual Retry replaces recorded mouse clicks and fixed loading delay; original keyboard timing is preserved, with Human/Colossal HUD checkpoints. Existing Original and Smart Handoff modes remain available. See `developer/V156_IMAGE_ATTACK_ACTIONS_HANDOVER.md` and `developer/ROADMAP_V156_IMAGE_ACTIONS_QTE.txt`. Female QTE is planned only. Windows playtest required; v1.5.5 release source is unchanged.
+
 <!-- TinyTask inline editor update (v1.5.5): Options, Timeline and Step Debugger are embedded in Custom Macro Editor; see developer/V155_TINYTASK_INLINE_UI.md. Runtime/recording parser unchanged. -->
 <!-- Recording compatibility test candidate (v1.5.5): see developer/V155_TINYTASK_PROFILE_COMPATIBILITY.md and guides/custom_macro_commands.txt. Known 20-byte format only; not universal binary compatibility. -->
 # The Bums Macro
@@ -320,3 +322,8 @@ The official one-file Windows EXE supports bounded download retries, in-session 
 
 ### v1.5.5 TinyTask Native Input & Playback Reliability test candidate
 See `developer/V155_TINYTASK_NATIVE_INPUT_RELIABILITY.md` for recording input changes, recovery settings and Windows test instructions. In Smart handoff, the recognized result-screen opening click block can fall back to one verified native Retry without shortening the recording's loading interval. Optional in-memory desktop/client scaling, progress checkpoint, verified missed-Shift recovery and timeout rejoin are configured inside the recording editor. Original `.rec` bytes are preserved.
+
+
+### v1.5.6 test candidate — Attack Titan Raid Blood Awakening Optimized
+
+Select the built-in Optimized macro directly in Settings > Macros > Abilities. Native Skip and slot-2 Chaos recognition start the exact extracted opening (D-D, 1, 2, Shift, Seismic Shock) without TinyTask loading time. After verified Colossal form, Skill 5 Seismic Shock is sent on Ready without the original fixed Shift gap; two fresh cooldown observations are required before the native visual scheduler takes over (4 > 5 > 3; confirmed 40s Heatwave lock). The built-in Guide lists the exact required layout, memories and artifacts. No recording import required. Existing modes remain available. Windows playtest required; see developer/V156_ATTACK_BLOOD_OPTIMIZED_HANDOVER.md.

@@ -7,6 +7,7 @@ from .reward_summary import LABELS
 REWARD_JOURNAL_FAMILIES = frozenset((
     'Female Raid', 'Shiki', 'Universal', 'Blood Awakening', 'Outskirts Fritz',
     'Attack Titan Raid', 'Attack Titan Raid Blood Awakening',
+    'Attack Titan Raid Blood Awakening Optimized',
 ))
 
 

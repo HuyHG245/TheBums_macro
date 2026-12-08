@@ -44,9 +44,11 @@ class BloodSkillScheduler:
                  seismic_retry_interval=None, nonblocking=False, female_strict=False,
                  female_ready_watchdog=0., female_visual_three=False, female_heat_lock=0., female_fast_visual=False,
                  female_heat_priority=False, female_repeat_ack_frames=1,
-                 female_ack_ready_gap=1., female_ack_window=None, enable_skill1=True, visual_three=False):
+                 female_ack_ready_gap=1., female_ack_window=None, enable_skill1=True, visual_three=False,
+                 female_five_first=False):
         self.visual_three = bool(visual_three)
         self.female_heat_priority = bool(female_heat_priority)
+        self.female_five_first = bool(female_five_first)
         self.female_repeat_ack_frames = max(1, int(female_repeat_ack_frames))
         self.female_ack_ready_gap = float(female_ack_ready_gap)
         self.female_ack_window = female_ack_window
@@ -66,7 +68,7 @@ class BloodSkillScheduler:
         self.intervals = {slot: float(intervals[slot]) for slot in (('5', '3') if self.female_strict or not enable_skill1 else ('5', '3', '1'))}
         self.priority = ('4', '5', '3', '1') if enable_skill1 else ('4', '5', '3')
         if self.female_strict:
-            self.priority = ('4', '3', '5')
+            self.priority = ('4', '5', '3') if self.female_five_first else ('4', '3', '5')
         self.female_retry_safe = True
         self.female_last_observation = None
         self.female_press_at = None
@@ -116,7 +118,7 @@ class BloodSkillScheduler:
 
     def mark_cutscene(self):
         """Female-only resume barrier; preserve confirmed Heatwave and timers."""
-        if self.female_strict and self.female_heat_lock > 0:
+        if self.female_strict and self.female_heat_lock > 0 and not self.female_five_first:
             self.post_cutscene_pending = True
             self.post_cutscene_dark_frames = 0
             self.post_cutscene_observed_at = None
@@ -431,6 +433,12 @@ class BloodSkillScheduler:
         elif heat_eligible and (self.stage == 'activation_pending' or
                                 self.last_slot != '4' or not (five_ready or three_ready)):
             return '4'
+        # Optimized Attack uses the same visual ACK/lock policy but Skill 5 wins.
+        # Retain the special post-cutscene Skill 3 barrier only for Female Raid.
+        if self.female_five_first and five_ready:
+            if observed_at is None or 0 <= now-observed_at <= .5:
+                return '5'
+            return None
         # Female Raid: Skill 3 wins whenever both lower skills are eligible.
         if three_ready:
             if self.post_cutscene_pending and observed_at is not None and not 0 <= now-observed_at <= .5:
@@ -526,6 +534,12 @@ class BloodSkillScheduler:
                       and .75 <= now - self.female_press_at <= 2.)
         if retry_heat:
             return '4'
+        # Optimized Attack uses the same visual ACK/lock policy but Skill 5 wins.
+        # Retain the special post-cutscene Skill 3 barrier only for Female Raid.
+        if self.female_five_first and five_ready:
+            if observed_at is None or 0 <= now-observed_at <= .5:
+                return '5'
+            return None
         # Female Raid: Skill 3 wins whenever both lower skills are eligible.
         if three_ready:
             return '3'

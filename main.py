@@ -204,7 +204,7 @@ if IS_WIN:
 
 # ----------------------------- SETTINGS ---------------------------------
 APP_NAME = "The Bums Macro"
-VERSION = "TheBumsMacro_v1.5.5"  # Windows/Roblox playtest remains required
+VERSION = "TheBumsMacro_v1.5.6"  # Windows/Roblox playtest remains required
 
 # --- Update checker (footer > Updates) ---
 UPDATE_REPO = "HuyHG245/TheBums_macro"   # <-- your GitHub "owner/repo" (public). Releases are read from it
@@ -444,7 +444,8 @@ MOVE_SHIFTED_BADGES = {
 ATTACK_FRITZ_KEY = "Attack Titan Raid"
 ATTACK_BLOOD_KEY = "Attack Titan Raid Blood Awakening"
 OUTSKIRTS_FRITZ_KEY = "Outskirts Fritz"
-ATTACK_FAMILIES = (ATTACK_FRITZ_KEY, ATTACK_BLOOD_KEY)
+ATTACK_OPTIMIZED_KEY = "Attack Titan Raid Blood Awakening Optimized"
+ATTACK_FAMILIES = (ATTACK_FRITZ_KEY, ATTACK_BLOOD_KEY, ATTACK_OPTIMIZED_KEY)
 FAMILIES = ("Shiki", "Universal", "Blood Awakening", "Female Raid", OUTSKIRTS_FRITZ_KEY, *ATTACK_FAMILIES)
 DEFAULT_FAMILY = "Shiki"
 FAMILY_LABELS = {f: f for f in FAMILIES}   # what the dropdown shows
@@ -468,6 +469,7 @@ FAMILY_BADGES = {
     "Outskirts Fritz": ("O", "#06b6d4", "#06232a"),
     "Attack Titan Raid": ("A", "#f59e0b", "#1a1500"),
     "Attack Titan Raid Blood Awakening": ("B", "#a855f7", "#ffffff"),
+    ATTACK_OPTIMIZED_KEY: ("O", "#d4a54e", "#171717"),
 }
 
 # --- Family "Female Raid": pictures it needs (same two folders / asset_override rules as the others) ---
@@ -806,6 +808,8 @@ CONFIG_FIELDS[ATTACK_BLOOD_KEY] += [
     _f("raid_entry_wait", "Wait after Raid detected", "sec", 3.0, 0, 30, "Before Shift", "Pause after verified Flash Bang HUD before one native Right Dash (D-D)."),
     _f("flash_to_chaos_delay", "Wait after Flash Bang", "sec", 0.0, 0, 5, "Before Shift", "Optional pause before Meteoric Rain. Zero proceeds immediately to visual Meteoric Rain readiness."),
 ]
+CONFIG_FIELDS[ATTACK_OPTIMIZED_KEY] = [f for f in CONFIG_FIELDS[ATTACK_BLOOD_KEY]
+    if f[0] not in ("raid_entry_wait", "flash_to_chaos_delay", "shift_spam_interval", "skill3_interval", "skill5_interval")]
 # Female: Skill 1 disabled; Skills 3/5 use visual readiness, not fixed timers.
 # Female Heatwave: verified cooldown -> 40s monotonic lock -> visual Ready retry.
 CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.items()}
@@ -813,7 +817,8 @@ CONFIG_INDEX = {sec: {f[0]: f for f in fields} for sec, fields in CONFIG_FIELDS.
 CONFIG_HIDDEN = {"Blood Awakening": ("strafe_left_time", "strafe_gap"),
                  "Female Raid": ("chest1", "chest2", "skill3_interval"),
                  "Attack Titan Raid": ("chest1", "chest2"),
-                 ATTACK_BLOOD_KEY: ("chest1", "chest2", "skill3_interval")}
+                 ATTACK_BLOOD_KEY: ("chest1", "chest2", "skill3_interval"),
+                 ATTACK_OPTIMIZED_KEY: ("chest1", "chest2")}
 CONFIG_BADGES = dict(FAMILY_BADGES, Movement=("M", "#a78bfa", "#1a1033"))   # purple M
 CONFIG_INFO = {
     "Movement": "Used by every config: the wait after ability 2, the dashing and the strafe.",
@@ -823,6 +828,7 @@ CONFIG_INFO = {
     "Blood Awakening": "Used while the Blood Awakening abilities are selected.",
     "Female Raid": "Black Flare -> immediate Shift, or optional Buff before Shift (Black Flare / Founder's Order). Chest locations: Settings > Macros.",
     "Attack Titan Raid": "Attack Titan Raid Fritz (Not Recommended). Colossal chest spots are set in Settings > Macros.",
+    ATTACK_OPTIMIZED_KEY: "Native Skip, Chaos (2) entry, exact built-in opening through Seismic Shock, then visual 4 > 5 > 3 with 40s Heatwave lock.",
     ATTACK_BLOOD_KEY: "Wait 3s after Raid detection, one Right Dash, Flash Bang (2), verified Meteoric Rain cooldown (4), Shift (5), then Colossal combat.",
 }
 
@@ -844,6 +850,7 @@ CONFIG_SHARED_KEYS = {
     "Female Raid": ("retry_click_time", "retry_click_interval", "fix_shift_lock"),
     "Attack Titan Raid": ("tap_gap", "retry_click_time", "retry_click_interval",
                           "fix_shift_lock"),
+    ATTACK_OPTIMIZED_KEY: ("retry_click_time", "retry_click_interval"),
     ATTACK_BLOOD_KEY: ("tap_gap", "retry_click_time", "retry_click_interval",
                        "fix_shift_lock"),
 }
@@ -1106,7 +1113,7 @@ def asset_path(filename):
 GUIDE_FOLDER = "guides"     # the Guide window reads build_<name>.txt from here
 GUIDE_NAMES = {"Shiki": "shiki", "Universal": "universal", "Blood Awakening": "blood",
                "Female Raid": "female", OUTSKIRTS_FRITZ_KEY: "outskirts_fritz", "Attack Titan Raid": "attack_titan",
-               ATTACK_BLOOD_KEY: "attack_titan_blood", "__custom_macro__": "custom_macro_commands"}      # family -> the <name> part of the md file names
+               ATTACK_BLOOD_KEY: "attack_titan_blood", ATTACK_OPTIMIZED_KEY: "attack_titan_blood_optimized", "__custom_macro__": "custom_macro_commands"}      # family -> the <name> part of the md file names
 
 
 def guide_path(filename):
@@ -1188,6 +1195,8 @@ def step_names():
     """The steps shown on the status card for the config that is picked now."""
     if settings["family"] == ATTACK_FRITZ_KEY:
         return ATTACK_STEP_NAMES
+    if settings["family"] == "Attack Titan Raid Blood Awakening Optimized":
+        return ["Chaos HUD / Right Dash", "Opening skills 1 / 2", "Shift / Seismic Shock", "Native Colossal combat", "Opening chests", "Clicking retry"]
     if settings["family"] == ATTACK_BLOOD_KEY:
         return ATTACK_BLOOD_STEP_NAMES
     if settings["family"] == "Female Raid":
@@ -2147,11 +2156,13 @@ BUILTIN_NATIVE_ALLOWED = {
     "Female Raid": {"female_raid"},
     ATTACK_FRITZ_KEY: {"attack_raid_init", "attack_camera_down", "attack_shift_and_colossal"},
     ATTACK_BLOOD_KEY: {"attack_raid_init", "attack_shift_and_colossal"},
+    ATTACK_OPTIMIZED_KEY: {"attack_raid_init", "attack_shift_and_colossal"},
 }
 BUILTIN_NATIVE_REQUIRED = {
     "Shiki": "shift", "Universal": "shift", OUTSKIRTS_FRITZ_KEY: "shift",
     "Blood Awakening": "shift", "Female Raid": "female_raid",
     ATTACK_FRITZ_KEY: "attack_shift_and_colossal", ATTACK_BLOOD_KEY: "attack_shift_and_colossal",
+    ATTACK_OPTIMIZED_KEY: "attack_shift_and_colossal",
 }
 BUILTIN_NATIVE_ALL = set().union(*BUILTIN_NATIVE_ALLOWED.values())
 _builtin_editor_thread = threading.local()
@@ -2206,6 +2217,9 @@ def default_builtin_commands(family):
                 "wait " + d("after_right_dash"), "dash left", "wait " + d("after_last_left_dash"),
                 "wait " + d("before_skill4"), "press ability4", "wait " + d("after_skill4"),
                 "press ability1", "native attack_shift_and_colossal"]
+    elif family == "Attack Titan Raid Blood Awakening Optimized":
+        prefix += "# Built-in exact opening and visual handoff; no external recording needed.\n"
+        body = ["native attack_raid_init", "native attack_shift_and_colossal"]
     elif family == ATTACK_BLOOD_KEY:
         prefix += "# Verified opening and Meteoric Rain gate are native; timing is editable in Edit configs.\n"
         body = ["native attack_raid_init", "native attack_shift_and_colossal"]
@@ -2237,6 +2251,8 @@ def validate_builtin_commands(family, source):
     _, nodes, errors = parse_macro(source, allow_native=True)
     if family == ATTACK_BLOOD_KEY and [tuple(n[:2]) for n in nodes] != [("native", "attack_raid_init"), ("native", "attack_shift_and_colossal")]:
         errors.append((0, "Attack Blood opening is native to enforce Meteoric Rain cooldown before Shift; use Edit configs."))
+    if family == "Attack Titan Raid Blood Awakening Optimized" and [tuple(n[:2]) for n in nodes] != [("native", "attack_raid_init"), ("native", "attack_shift_and_colossal")]:
+        errors.append((0, "Optimized opening is built-in and cannot be changed by command overrides."))
     allowed = BUILTIN_NATIVE_ALLOWED[family]
     found = list(_builtin_native_nodes(nodes))
     for n in found:
@@ -2334,6 +2350,8 @@ def _run_builtin_native(name):
                   seconds=tv(family, "camera_down_time"),
                   pixels=tv(family, "camera_down_pixels"), settle=0.15)
     elif name == "attack_shift_and_colossal":
+        if family == "Attack Titan Raid Blood Awakening Optimized":
+            return attack_optimized_routine()
         if family == ATTACK_BLOOD_KEY:
             return attack_titan_blood_routine()
         if family == "Female Raid":
@@ -3113,7 +3131,7 @@ def recording_start_retry_click(hit, deadline, strict_guard=None):
         positioned_click(pydirectinput.original if strict_guard else pydirectinput,nx,ny,sleep=time.sleep,guard=guard,
             pointer_safe=chest_pointer_safe,geometry_safe=lambda:frame_to_screen(*fresh[0][:2])==(nx,ny))
     except InputRejected:return False
-    log('Recording: native Retry dispatched before non-Result recording; awaiting start')
+    log('Recording: verified native Retry dispatched; awaiting raid start')
     return True
 
 
@@ -3158,6 +3176,8 @@ def recording_wait_manual():
     try:
         while True:
             if state.get('quit') or state.get('paused'):raise SystemExit
+            if state.get('_idle_prompt_pending'):
+                if _idle_prompt_service():focused_since=None
             now=time.monotonic()
             if not recording_foreground_ready():focused_since=None
             elif focused_since is None:focused_since=now
@@ -3173,11 +3193,11 @@ def recording_wait_start(meta):
         raise RuntimeError('TinyTask recording playback requires foreground Windows Roblox')
     if 'recording' in meta:
         _,size,_,_=recording.metadata(meta,[])
-        if meta.get('recording_scale','exact')=='exact':recording_check_monitor(size)
+        if meta.get('recording_mode')!='image' and meta.get('recording_scale','exact')=='exact':recording_check_monitor(size)
     origin=meta.get('recording_start','result')
     if origin=='manual':
         return recording_wait_manual()
-    log(f'Recording: waiting for verified {origin}; Retry owner={"recording" if origin=="result" else "native"}')
+    log(f'Recording: waiting for verified {origin}; Retry owner={"recording" if origin=="result" and meta.get("recording_mode")!="image" else "native"}')
     state['recording_cycle_departed']=origin!='result'
     recovery=bool(state.get('recording_recovery_pending'))
     # Only recovery has a finite wait. Initial Start may be left waiting deliberately.
@@ -3195,7 +3215,7 @@ def recording_wait_start(meta):
             stable=bool(hit and previous and max(abs(a-b) for a,b in zip(hit[0][:2],previous[0][:2]))<=15)
             previous=hit
             # Recovery permits FINISH only; initial Start respects explicit chest policy.
-            if not hit and meta.get('type','raid')=='raid' and (recovery or meta.get('recording_chest','off')!='off') and female_finish_button(frame):
+            if not hit and meta.get('type','raid')=='raid' and (recovery or meta.get('recording_mode')=='image' or meta.get('recording_chest','off')!='off') and female_finish_button(frame):
                 try:recording_finish_chest(not recovery and meta.get('recording_chest')=='free')
                 except RetryFound:pass
                 previous=None
@@ -3364,9 +3384,60 @@ def recording_attack_shift_rescue(meta, reason, guard):
     return False
 
 
+def recording_wait_image_marker(kind, watch, guard, timeout, detector=None):
+    """Foreground-owned, fresh visual gate; never dispatch keys or Retry.
+
+    At entry, only after a native Retry was dispatched can two clear frames
+    establish departure. Result/Finish after departure always wins over HUD.
+    """
+    deadline=time.monotonic()+timeout
+    previous=None;seen_at=None;streak=0;clear=0
+    while time.monotonic()<deadline:
+        guard()
+        if state.get('_idle_prompt_pending'):
+            deadline+=_idle_prompt_service()
+        if _disconnect_template is not None and (reconnect_watchdog_hit() or state.pop('rc_request',False)):
+            raise Disconnected('Image actions interrupted by disconnect')
+        frame=grab_screen();now=time.monotonic()
+        heading=recording_result_heading(frame)
+        finish=not heading and bool(female_finish_button(frame))
+        if not watch.get('departed'):
+            clear=clear+1 if not heading and not finish else 0
+            if clear>=2:
+                watch['departed']=True;state['recording_cycle_departed']=True
+        if watch.get('departed') and (heading or finish):
+            if finish or recording_guarded_result(frame):return 'terminal'
+        marker=None
+        if not heading and not finish:
+            if kind=='colossal':
+                if detector.observe_skills(frame,strict_heat=False)[0]:marker='colossal'
+            else:
+                strong,weak=raid_skip_observation(frame)
+                if strong or weak:
+                    if kind=='entry':marker='cutscene'
+                elif recording_profile_ready(frame,'attack'):marker='human'
+        if marker and marker==previous and seen_at is not None and 0<now-seen_at<=1.5:streak+=1
+        else:streak=1 if marker else 0
+        previous=marker;seen_at=now
+        if watch.get('departed') and streak>=2:
+            guard();log('Image actions: verified '+marker+' at '+kind+' gate');return marker
+        time.sleep(.05)
+    log('Image actions: '+kind+' gate timed out; no unverified combat input')
+    return 'timeout'
+
+
 def recording_runtime(meta):
     """Absolute desktop playback, same resolution/origin only. No stale HWND use."""
     rec, size, origin, mode = recording.metadata(meta, [])
+    image_plan=recording.compile_attack_actions(rec) if mode=='image' else None
+    if image_plan is not None:
+        # The compiled actions are literal recorded keys, not remapped slots.
+        if any(str(globals().get(name,key)).upper()!=key for name,key in (('KEY_GRAB','1'),('KEY_ABILITY_1ST','2'),('KEY_ABILITY_2ND','3'),('KEY_ABILITY_3RD','4'),('KEY_ABILITY_LAST','5'),('KEY_RAID_SKIP','E'))):
+            raise RuntimeError('Image actions require recording-matched keys: 1–5 and E; restore key bindings before Start')
+        rec=image_plan.actions
+        mode='hybrid'
+        meta=dict(meta,recording_chest='finish' if meta.get('recording_chest','off')=='off' else meta['recording_chest'])
+        log(f'Image actions: native Retry replaces {image_plan.prefix} mouse events; loading gap {image_plan.loading_ms/1000:.3f}s replaced by visual entry; {len(rec.events)} exact keyboard events')
     # Terminal/focus recovery belongs to Smart Handoff, independently of Heatwave.
     managed_loop = mode=='hybrid' and origin!='manual'
     heatwatch = (recording.HeatwaveWatch(float(meta.get('recording_heatlock','40')),float(meta.get('recording_heatgrace','2')))
@@ -3379,16 +3450,18 @@ def recording_runtime(meta):
     if not IS_WIN or _background_run_enabled:
         raise RuntimeError('Original Playback requires Standard Windows mode')
     actual=(_monitor['width'],_monitor['height'])
-    if meta.get('recording_scale','exact')=='exact':recording_check_monitor(size)
+    if image_plan is not None:pass  # no recorded pointer coordinates
+    elif meta.get('recording_scale','exact')=='exact':recording_check_monitor(size)
     elif (_monitor['left'],_monitor['top'])!=(0,0):raise RuntimeError('Recording scaling requires the primary desktop monitor')
     api = _StandardFocusAPI(); target = api.resolve(); u = api.u
     # Position and dimensions must remain stable while playing.
     area = api.backend.geometry()
     if area['left'] > 16 or area['top'] > 100 or area['width'] < actual[0]*.95 or area['height'] < actual[1]*.85:
         raise RuntimeError('Maximize Roblox on the original recording monitor before playback')
-    rec=recording.adapt(rec,size,actual,meta.get('recording_scale','exact'),meta.get('recording_client',''),
-        tuple(area[k] for k in ('left','top','width','height')))
-    if size!=actual or meta.get('recording_scale')=='client':log(f'Recording: in-memory coordinate adaptation {size} -> {actual}; original unchanged')
+    if image_plan is None:
+        rec=recording.adapt(rec,size,actual,meta.get('recording_scale','exact'),meta.get('recording_client',''),
+            tuple(area[k] for k in ('left','top','width','height')))
+    if image_plan is None and (size!=actual or meta.get('recording_scale')=='client'):log(f'Recording: in-memory coordinate adaptation {size} -> {actual}; original unchanged')
     sender=api.recording_input(actual)
     # Recording-specific verification: do not relax the native input guard.
     def focus_state():
@@ -3415,6 +3488,8 @@ def recording_runtime(meta):
     prefix_checked=False; last_progress=-100.; last_log=-100.
     timeline_started=time.monotonic(); paused_time=0.
     first_key_checked=False; departure_checked_at=-100.
+    image_gates=dict(image_plan.gates) if image_plan is not None else {}
+    image_detector=None
     checkpoint=float(meta.get('recording_recovery_after','0'));checkpoint_checked=False;checkpoint_reason=None
     def require_focus(phase, allow_grace=False):
         if state.get('quit') or state.get('paused'):raise SystemExit
@@ -3462,6 +3537,7 @@ def recording_runtime(meta):
         show('Recording recovery','Focus Roblox to recover this raid; no input sent')
         while time.monotonic()<until and focus_state()[0] in ('other','none'):
             if state.get('quit') or state.get('paused'):raise SystemExit
+            if state.get('_afk_zone_pending'):_idle_prompt_service(release)
             if _disconnect_template is not None and reconnect_watchdog_hit():raise Disconnected('Recording focus recovery interrupted by disconnect')
             if time.monotonic()>=next_terminal_scan:
                 terminal=confirm_terminal()
@@ -3475,7 +3551,8 @@ def recording_runtime(meta):
         if state.get('quit') or state.get('paused'):
             # A paused recording must not continue its stale wall-clock timeline.
             raise SystemExit
-        nonlocal prefix_checked,last_progress,last_log,paused_time,departure_checked_at,checkpoint_checked,checkpoint_reason
+        nonlocal prefix_checked,last_progress,last_log,paused_time,departure_checked_at,checkpoint_checked,checkpoint_reason,image_detector
+        prompt_pause=_idle_prompt_service(release) if state.get('_idle_prompt_pending') else 0.
         if _disconnect_template is not None and (reconnect_watchdog_hit() or state.pop('rc_request',False)):
             raise Disconnected('Recording interrupted by Disconnect / Reconnect request')
         watch = state.get('recording_watch', {})
@@ -3486,7 +3563,21 @@ def recording_runtime(meta):
                 return False
             if recording_handoff_ready(watch, meta, time.monotonic()):
                 return False
-        delay=require_focus('playback wait', allow_grace=True)
+        delay=prompt_pause+require_focus('playback wait', allow_grace=True)
+        # Gate only at the original action deadline, not at the preceding
+        # key release. Preserve gaps and holds; account for any visual wait.
+        if sent_events in image_gates and not keys and not buttons:
+            remaining=rec.events[sent_events].elapsed_ms/1000.-(time.monotonic()-timeline_started-paused_time-delay)
+            if remaining<=.005:
+                kind=image_gates.pop(sent_events);begin=time.monotonic()
+                if kind=='colossal' and image_detector is None:
+                    image_detector=ColossalHUD(_raid_templates,tv(ATTACK_BLOOD_KEY,'heatwave_threshold'))
+                show('Image actions','Waiting for verified '+kind+' HUD')
+                outcome=recording_wait_image_marker(kind,watch,rescue_guard,20.,image_detector)
+                if outcome=='terminal':return False
+                if outcome=='timeout':
+                    checkpoint_reason='Image action '+kind+' gate timeout';return False
+                delay+=time.monotonic()-begin
         if heatwatch is not None and watch.get('departed'):
             sample=watch.get('heat_sample')
             if sample and sample[0] > (heatwatch.last if heatwatch.last is not None else -1) and (heatwatch.last_cast is None or sample[0]>heatwatch.last_cast):
@@ -3511,7 +3602,7 @@ def recording_runtime(meta):
             elapsed=max(0.,time.monotonic()-timeline_started-paused_time-delay)
             remaining=max(0.,nxt.elapsed_ms/1000.-elapsed)
             detail=f'Event {sent_events}/{len(rec.events)} | {elapsed:.1f}/{rec.duration_ms/1000:.1f}s | Next: {action} in {remaining:.2f}s'
-            show('TinyTask playback' if watch.get('departed') else 'Recording: confirming Retry',detail)
+            show(('Image-driven actions' if image_plan is not None else 'TinyTask playback') if watch.get('departed') else 'Recording: confirming Retry',detail)
             if time.monotonic()-last_log>=10.:
                 last_log=time.monotonic();log('Recording progress: '+detail)
         if prefix is not None and sent_events==prefix and not prefix_checked:
@@ -3572,6 +3663,7 @@ def recording_runtime(meta):
         if state.get('quit') or state.get('paused'):
             raise SystemExit
         nonlocal sent_events,first_key_checked
+        if state.get('_afk_zone_pending'):_idle_prompt_service(release)
         require_focus('before geometry check')
         if api.backend.geometry()!=area:
             raise RuntimeError(f'Recording target geometry changed before event {sent_events+1}')
@@ -3626,6 +3718,7 @@ def recording_runtime(meta):
     state['recording_watch']={'started':time.monotonic(),'departed':origin!='result','clear':0,
                               'chest_streak':0,'chest_ready':False,'result_streak':0,'result_ready':False,'hybrid':mode=='hybrid',
                               'observe_chest':meta.get('recording_chest','off')!='off'}
+    if image_plan is not None:state['recording_watch']['image_entry_owned']=True
     if heatwatch is not None:
         state['recording_watch']['heat_detector']=ColossalHUD(_raid_templates,tv(ATTACK_BLOOD_KEY,'heatwave_threshold'))
     state['recording_input_active']=True
@@ -3634,7 +3727,23 @@ def recording_runtime(meta):
     try:
         log(f'Recording: playback started (event 1/{len(rec.events)})')
         try:
-            sent,late,handoff=recording.playback(rec,emit,check,release)
+            if image_plan is not None:
+                rescue_guard()
+                hit=recording_guarded_result(grab_screen())
+                if not hit or not recording_start_retry_click(hit,time.monotonic()+3.,strict_guard=rescue_guard):
+                    raise RuntimeError('Image actions: native Retry not verified; no input sequence sent')
+                show('Image actions','Waiting for actual raid entry')
+                outcome=recording_wait_image_marker('entry',state['recording_watch'],rescue_guard,60.)
+                state['recording_watch'].pop('image_entry_owned',None)
+                if outcome in ('terminal','timeout'):
+                    sent,late,handoff=0,0.,True
+                    if outcome=='timeout':checkpoint_reason='Image action entry gate timeout'
+                else:
+                    timeline_started=time.monotonic();paused_time=0.
+                    log('Image actions: raid entry verified; starting original keyboard cadence')
+                    sent,late,handoff=recording.playback(rec,emit,check,release)
+            else:
+                sent,late,handoff=recording.playback(rec,emit,check,release)
         except recording.RecordingFocusLost as exc:
             # Timeline has already released held inputs. Never resume a stale
             # timeline or steal focus. Wait briefly for the user to return.
@@ -3812,6 +3921,7 @@ def recording_result_observer(frame, found, retry_scan, captured_at, *, guarded=
     # creates a window in which the foreground may send obsolete combat inputs.
     watch['observed_at']=captured_at
     if not watch['departed']:
+        if watch.get('image_entry_owned'):return
         clear=found is None and not recording_result_heading(frame)
         watch['clear']=watch['clear']+1 if clear else 0
         if watch['clear']>=2:
@@ -5266,6 +5376,10 @@ class _BackgroundInputProxy:
         path = 'window' if _background_unfocused() else 'desktop'
         if path == 'desktop':
             _guard_standard_input('key')
+            if state.get('_idle_prompt_handling'):return False
+            if state.get('_idle_prompt_pending'):
+                if threading.current_thread() is not worker:return False
+                if _idle_prompt_service():return False
         if path == 'window':
             result = _background_backend.key(key, True)
         else:
@@ -5317,6 +5431,10 @@ class _BackgroundInputProxy:
                 raise BackgroundModeUnavailable('Background click requires a named button')
             return _background_backend.click(kwargs.get('button', 'left'))
         _guard_standard_input('click')
+        if state.get('_idle_prompt_handling'):return False
+        if state.get('_idle_prompt_pending'):
+            if threading.current_thread() is not worker:return False
+            if _idle_prompt_service():return False
         return self.original.click(*args, **kwargs)
 
 
@@ -5702,6 +5820,9 @@ _retry_watch_lock = threading.Lock()
 _retry_watch_hit = None          # (match, quality, screen, timestamp_monotonic)
 _retry_watch_stop = None
 _retry_watch_thread = None
+# Shared passive modal observation, with foreground-only input ownership.
+_idle_prompt_detector = None
+_afk_zone_detector = None
 RETRY_WATCH_POLL = 0.50
 RETRY_WATCH_TTL = 1.8
 RETRY_GUARD_EXTRA = 1.2       # extra time after each Retry click before inspecting another one
@@ -5835,7 +5956,7 @@ def _watchdog_scan_retry(frame_number):
         return True
     if state.get('recording_watch',{}).get('hybrid'):
         return True  # terminal result takes priority over remaining recorded inputs
-    if settings["family"] == "Female Raid":
+    if settings["family"] in ("Female Raid", "Attack Titan Raid Blood Awakening Optimized"):
         return True  # exact passive safety scan on every captured frame
     return frame_number % 2 == 0
 
@@ -6575,6 +6696,7 @@ def start_macro(manual=False):
                      retry_processing=False, retry_guard_until=0.0)
         state['session_active']=True
         state.pop('recording_cycle_departed',None)
+        state.pop('optimized_terminal_candidate',None)
         state.pop('recording_recovery_pending',None)
         state.pop('recording_recovery_deadline',None)
         state.pop('recording_recovery_enabled',None)
@@ -7200,6 +7322,137 @@ def _retry_watch_match(frame, count):
     return found
 
 
+def _idle_prompt_load():
+    from thebums_idle_prompt import IdlePromptDetector
+    return IdlePromptDetector(*(cv2.imread(asset_path('idle_prompt_'+k+'.png'))
+                                for k in ('title','yes','yes_panel')))
+
+
+def _idle_prompt_service(release=None):
+    """Measure the entire pause, including pointer cleanup."""
+    if not state.get('_idle_prompt_pending') and not state.get('_afk_zone_pending'):return 0.0
+    if state.get('_afk_zone_pending'):
+        # The timeline must unwind rather than resume after a full game-state reset.
+        if state.get('reconnecting'):
+            return 0.0  # reconnect capture/guards own the route interruption
+        if threading.current_thread() is not worker or state.get('paused') or state.get('quit'):
+            return 0.0
+        if release is not None:release()
+        if state.get('_idle_prompt_only'):
+            log('AFK Zone: manual one-shot interrupted; no automatic route')
+            raise SystemExit
+        raise Disconnected('AFK Zone: CLAIM recovery')
+    begin=time.monotonic()
+    handled=_idle_prompt_handle(release)
+    duration=float(time.monotonic()-begin) if handled else 0.0
+    if duration:state['_idle_prompt_elapsed']=state.get('_idle_prompt_elapsed',0.)+duration
+    return duration
+
+
+def _idle_prompt_handle(release=None):
+    """Foreground worker only. Fresh client proof; bounded click/verification.
+
+    Return whether a fresh verification was attempted. Never send
+    input from the observer thread, never click a generic YES, never steal focus.
+    """
+    from thebums_idle_prompt import same_prompt
+    from thebums_input import prepare_pointer, dispatch_click, InputRejected
+    if (not state.get('_idle_prompt_pending') or _idle_prompt_detector is None
+            or not IS_WIN or _background_run_enabled or state.get('paused')
+            or state.get('quit') or threading.current_thread() is not worker
+            or state.get('_idle_prompt_handling')):
+        return False
+    state['_idle_prompt_handling']=True
+    saved=None; api=None; target=None; area=None
+    def guard():
+        if state.get('quit'):raise SystemExit
+        if state.get('paused') or api.recording_focus_state(target)[0]!='focused':
+            raise InputRejected('idle prompt: focus or pause changed')
+        if api.backend.geometry()!=area:raise InputRejected('idle prompt: geometry changed')
+    def fresh():
+        guard()
+        shot=np.asarray(_sct.grab(area))
+        frame=cv2.cvtColor(shot,cv2.COLOR_BGRA2BGR)
+        hit=_idle_prompt_detector.locate(frame)
+        afk_detector=globals().get('_afk_zone_detector')
+        if hit is None and afk_detector is not None and afk_detector.locate(frame):
+            state['_afk_zone_pending']=time.monotonic()
+            if release is not None:release()
+            if state.get('_idle_prompt_only'):raise SystemExit
+            if state.get('reconnecting'):
+                return None  # route capture and input guards consume AFK evidence
+            raise Disconnected('AFK Zone: CLAIM recovery')
+        return hit
+    try:
+        api=_StandardFocusAPI(); target=api.resolve(); area=api.backend.geometry()
+        if api.recording_focus_state(target)[0]!='focused':return False
+        hit=fresh()
+        if hit is None:
+            state.pop('_idle_prompt_pending',None)
+            return True
+        # Release recording-held inputs before moving the pointer. Native holds
+        # are likewise released on their original delivery path, never re-pressed.
+        if release is not None:release()
+        else:
+            with pydirectinput._lock:
+                held=[key for (_tid,key) in pydirectinput._held]
+            for key in held:pydirectinput.keyUp(key)
+        pt=api.wt.POINT()
+        if api.u.GetCursorPos(ctypes.byref(pt)) and api.pointer_on_target(target):
+            saved=(pt.x,pt.y)
+        show('Activity confirmation','Verified Are you still playing? — clicking YES')
+        for attempt in range(3):
+            guard()
+            again=fresh()
+            if again is None:
+                state.pop('_idle_prompt_pending',None)
+                return True
+            if not same_prompt(hit,again):
+                hit=again
+                continue
+            x,y=area['left']+again.x,area['top']+again.y
+            prepare_pointer(pydirectinput.original,x,y,sleep=time.sleep,guard=guard,
+                pointer_safe=lambda a,b:api.recording_pointer_at(target,a,b),
+                geometry_safe=lambda:api.backend.geometry()==area,settle=.04,after_nudge=.025)
+            # Re-prove the modal at the actual click boundary. If it disappeared
+            # while moving, NEVER click the underlying game.
+            final=fresh()
+            if final is None:
+                state.pop('_idle_prompt_pending',None)
+                return True
+            if not same_prompt(again,final):
+                hit=final
+                continue
+            guard()
+            if not api.recording_pointer_at(target,x+1,y):raise InputRejected('idle prompt: pointer moved')
+            dispatch_click(pydirectinput.original)
+            log(f'Activity confirmation: verified YES dispatched ({attempt+1}/3)')
+            until=time.monotonic()+.45
+            while time.monotonic()<until:
+                guard();time.sleep(.05)
+            hit=fresh()
+            if hit is None:
+                state.pop('_idle_prompt_pending',None)
+                log('Activity confirmation: popup dismissed')
+                return True
+        log('Activity confirmation: popup still present after bounded attempts; stopping safely')
+        raise SystemExit
+    except (InputRejected, BackgroundModeUnavailable, OSError) as exc:
+        log('Activity confirmation: input deferred — '+str(exc))
+        # No normal actions should proceed through a confirmed, unresolved modal.
+        if not state.get('paused') and not state.get('quit'):
+            raise SystemExit
+        return True
+    finally:
+        # A native click sequence may have been waiting at an existing cursor
+        # position. Restore it only to the same foreground game/client geometry.
+        if saved is not None and not state.get('_afk_zone_pending'):
+            try:
+                guard();pydirectinput.original.moveTo(*saved)
+            except (Exception,SystemExit):pass
+        state.pop('_idle_prompt_handling',None)
+
+
 def _retry_watch_worker(stop):
     global _retry_watch_hit, _rc_watch_hit
     seen, consecutive, n = None, 0, 0
@@ -7220,6 +7473,23 @@ def _retry_watch_worker(stop):
                                          or state.get('reward_terminal_mission') == state.get('grid_mission',0))
                     frame = _retry_watch_capture(scout)
                     n += 1
+                    # Highest visual priority, independent of Retry guard,
+                    # raid phase, reconnect settings and performance scan skips.
+                    if frame is not None and not stop.is_set():
+                        prompt=_idle_prompt_detector.locate(frame) if _idle_prompt_detector is not None else None
+                        afk=_afk_zone_detector.locate(frame) if not prompt and _afk_zone_detector is not None else None
+                        if afk and captured_at<state.get('_afk_accept_after',0.):afk=None
+                        if prompt or afk:
+                            if afk:state['_afk_zone_pending']=captured_at
+                            else:state.pop('_afk_zone_pending',None)
+                            state['_idle_prompt_pending']=captured_at
+                            seen,consecutive=None,0
+                            with _retry_watch_lock:_retry_watch_hit=None
+                            continue  # neither modal belongs to terminal/reward evidence
+                        elif not state.get('_idle_prompt_handling') and not state.get('_afk_claim_handling'):
+                            state.pop('_idle_prompt_pending',None)
+                            state.pop('_afk_zone_pending',None)
+                    if state.get('_idle_prompt_only'):continue
                     # A single capture feeds both passive observers.
                     if _disconnect_template is not None and frame is not None:
                         if settings['reconnect'].get('method')=='image' or state.get('recording_input_active'):
@@ -7247,13 +7517,21 @@ def _retry_watch_worker(stop):
                     retry_scan = _watchdog_scan_retry(n)
                     if state.get('_rc_watch_kind'):
                         retry_scan = False
-                    recording_scan=bool(frame is not None and retry_scan and state.get('recording_input_active'))
-                    if recording_scan:
+                    recording_scan=bool(frame is not None and retry_scan and (state.get('recording_input_active') or settings["family"] == "Attack Titan Raid Blood Awakening Optimized"))
+                    optimized_scan = bool(recording_scan and settings["family"] == "Attack Titan Raid Blood Awakening Optimized")
+                    terminal_heading = None
+                    if optimized_scan:
+                        terminal_heading = recording_result_heading(frame)
+                        rec_hit = recording_find_retry(frame) if terminal_heading else None
+                        found = (*rec_hit, 1.) if rec_hit else None
+                    elif recording_scan:
                         rec_hit=recording_guarded_result(frame)
                         found=(*rec_hit,1.) if rec_hit else None
                     else:
                         found = (_retry_watch_match(frame, n) if frame is not None and retry_scan
                                  else None)
+                    if settings["family"] == "Attack Titan Raid Blood Awakening Optimized" and frame is not None and retry_scan:
+                        state['optimized_terminal_candidate'] = captured_at if (found or terminal_heading) else None
                     watch=state.get('recording_watch')
                     if watch:
                         recording_result_observer(frame, found, retry_scan, captured_at, guarded=recording_scan)
@@ -7268,7 +7546,7 @@ def _retry_watch_worker(stop):
                     if not stop.is_set() and (reward_window or found is not None):
                         submit_reward_capture(reward_context, frame)
                     if (frame is not None and retry_scan and not stop.is_set()
-                            and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY)):
+                            and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized")):
                         # Freshness is measured from capture, not from the end
                         # of a potentially slow matcher. A fault cannot extend it.
                         state["female_exact_retry_at"] = captured_at
@@ -7300,8 +7578,21 @@ def _retry_watch_worker(stop):
 
 def start_retry_watchdog():
     """Start once after screen templates and monitor are ready; observer has NO input privileges."""
-    global _retry_watch_stop, _retry_watch_thread, _retry_watch_hit
+    global _retry_watch_stop, _retry_watch_thread, _retry_watch_hit, _idle_prompt_detector, _afk_zone_detector
+    only=state.get('_idle_prompt_only',False)
     stop_retry_watchdog()
+    if only:state['_idle_prompt_only']=True
+    try:
+        _idle_prompt_detector=_idle_prompt_load() if IS_WIN and not _background_run_enabled else None
+    except (ValueError,OSError,cv2.error) as exc:
+        _idle_prompt_detector=None;log('Activity confirmation unavailable: '+str(exc))
+    if _idle_prompt_detector is not None:log('Activity confirmation watchdog ON (all active Standard modes; priority before Retry)')
+    try:
+        from thebums_afk_zone import AFKZoneDetector
+        _afk_zone_detector=AFKZoneDetector(*(cv2.imread(asset_path('afk_zone_'+k+'.png')) for k in ('title','claim'))) if IS_WIN and not _background_run_enabled else None
+    except (ValueError,OSError,cv2.error) as exc:
+        _afk_zone_detector=None;log('AFK Zone recognition unavailable: '+str(exc))
+    if _afk_zone_detector is not None:log('AFK Zone watchdog ON (CLAIM → verified menu → configured image reconnect)')
     with _retry_watch_lock:
         _retry_watch_hit = None
     _reset_shared_scan()
@@ -7320,6 +7611,12 @@ def stop_retry_watchdog():
     _retry_watch_thread = None
     state.pop("female_exact_retry_at", None)
     state.pop("_rc_negative_frame", None)
+    state.pop('_idle_prompt_pending',None)
+    state.pop('_idle_prompt_only',None)
+    state.pop('_idle_prompt_elapsed',None)
+    state.pop('_afk_zone_pending',None)
+    state.pop('_afk_claim_handling',None)
+    state.pop('_afk_accept_after',None)
     with _retry_watch_lock:
         _retry_watch_hit = None
     _reset_shared_scan()
@@ -7859,7 +8156,7 @@ def start_reconnect_test(from_screen, start_after=False):
                     if settings['family']=='Female Raid' or custom_native_meta().get('native_profile')=='female':
                         _female_buff_hud=BuffHUD({k:load_template('buff_'+k+'.png') for k in BUFF_TEMPLATE_NAMES})
                     if settings['family'] in COLOSSAL_RAIDS or custom_native_meta().get('native_profile')=='attack':
-                        _attack_start_template=load_quality_templates(ATTACK_BLOOD_START_FILE if settings["family"] == ATTACK_BLOOD_KEY else ATTACK_START_FILE)
+                        _attack_start_template=load_quality_templates(("optimized_chaos_slot2.png" if settings["family"] == "Attack Titan Raid Blood Awakening Optimized" else ATTACK_BLOOD_START_FILE if settings["family"] == ATTACK_BLOOD_KEY else ATTACK_START_FILE))
                 if not image_reconnect_rejoin('Manual reconnect test',test_from=from_screen,test_start=start_after):
                     raise image_rc.ReconnectError('Reconnect test did not finish')
                 success=True
@@ -8041,10 +8338,72 @@ def _type_private_server_code(code, key_api, guard_focus, pause=time.sleep, caps
     guard_focus()
 
 
+def afk_claim_to_menu(matcher, check):
+    """Foreground-only CLAIM. Never click PURCHASE or use recorded coordinates."""
+    from thebums_afk_zone import claim_to_menu, same_claim
+    from thebums_input import prepare_pointer, dispatch_click, InputRejected
+    if _afk_zone_detector is None or not IS_WIN or _background_run_enabled:
+        raise image_rc.ReconnectError('AFK Zone: foreground detector unavailable')
+    api=_StandardFocusAPI();target=api.resolve();area=api.backend.geometry()
+    def guard():
+        if state.get('quit'):raise SystemExit
+        if state.get('paused') or api.recording_focus_state(target)[0]!='focused':
+            raise InputRejected('AFK Zone: focus or pause changed')
+        if api.backend.geometry()!=area:raise InputRejected('AFK Zone: geometry changed')
+    def fresh():
+        guard()
+        return cv2.cvtColor(np.asarray(_sct.grab(area)),cv2.COLOR_BGRA2BGR)
+    def menu_ready(frame):
+        # Existing matcher expects normalized capture; independently require both menu anchors.
+        guard();view=grab_screen()
+        play=matcher.find(view,'play_small')
+        marker=matcher.find(view,'codes') or matcher.find(view,'generate')
+        return bool(play and marker and not matcher.slot_a_select(view)
+                    and not (_idle_prompt_detector is not None and _idle_prompt_detector.locate(view))
+                    and not _afk_zone_detector.locate(view)
+                    and not image_rc.find_leave_disconnect(view) and not universal_rc.modal_present(view)
+                    and all(getattr(m,'source','opencv').startswith('opencv') for m in (play,marker)))
+    def locate_claim(frame):
+        if _idle_prompt_detector is not None and _idle_prompt_detector.locate(frame):return None
+        if universal_rc.modal_present(frame) or image_rc.find_leave_disconnect(frame):return None
+        return _afk_zone_detector.locate(frame)
+    def click(hit):
+        again=locate_claim(fresh())
+        if not same_claim(hit,again):return False
+        x,y=area['left']+again.x,area['top']+again.y
+        prepare_pointer(pydirectinput.original,x,y,sleep=time.sleep,guard=guard,
+            pointer_safe=lambda a,b:api.recording_pointer_at(target,a,b),
+            geometry_safe=lambda:api.backend.geometry()==area)
+        final=locate_claim(fresh())
+        if not same_claim(again,final):return False
+        guard()
+        if not api.recording_pointer_at(target,x+1,y):raise InputRejected('AFK Zone: pointer moved')
+        dispatch_click(pydirectinput.original)
+        log('AFK Zone: verified CLAIM dispatched; awaiting main menu')
+        return True
+    state['_afk_claim_handling']=True
+    try:
+        release_all_keys()
+        show('AFK Zone recovery','Verify CLAIM and return to main menu')
+        if not claim_to_menu(capture=fresh,locate=locate_claim,menu_ready=menu_ready,
+                click=click,check=check,clock=time.monotonic,sleep=time.sleep):
+            raise image_rc.ReconnectError('AFK Zone: CLAIM / main menu not confirmed')
+        state['_afk_accept_after']=time.monotonic()
+        log('AFK Zone: main menu verified; bypass Slot A, retain selected server and destination')
+        return True
+    except InputRejected as exc:
+        raise image_rc.ReconnectError(str(exc)) from exc
+    finally:
+        state.pop('_afk_claim_handling',None)
+        state.pop('_afk_zone_pending',None)
+        state.pop('_idle_prompt_pending',None)
+
+
 def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
     """Reconnect button -> Slot A -> chosen server -> selected mission/raid -> verified HUD.
     The whole state route is restarted if another disconnect appears.
     """
+    afk_recovery=str(reason).startswith('AFK Zone:')
     state['reconnecting'] = True
     state['mission_t0'] = None
     state['retry_processing'] = False
@@ -8058,6 +8417,9 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
         frame = grab_screen()
         if not IS_WIN or _background_run_enabled:
             return frame
+        if _afk_zone_detector is not None and _afk_zone_detector.locate(frame):
+            state['_afk_zone_pending']=time.monotonic()
+            raise image_rc.NewDisconnect('AFK Zone appeared during navigation')
         for _ in range(3):
             hit = vn_popup_locate(frame,popup_folder)
             if hit is None:return frame
@@ -8140,6 +8502,8 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
         # the separate Universal/Leave safety paths above and the legacy
         # platform/background implementation below.
         def guard_navigation():
+            if state.get('_afk_zone_pending') and not state.get('_afk_claim_handling'):
+                raise image_rc.NewDisconnect('AFK Zone appeared before navigation input')
             if state.get('quit'):raise SystemExit
             if state.get('paused'):raise image_rc.ReconnectError('Paused before reconnect navigation click')
             if time.monotonic()>=route_deadline:raise adaptive_rc.Limit('Reconnect time budget exceeded')
@@ -8215,6 +8579,8 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
         ps_focus_backend = (_background_backend if _background_backend is not None
                             else _BackgroundRobloxWindow()) if IS_WIN else None
         def guard_focus():
+            if state.get('_afk_zone_pending'):
+                raise image_rc.NewDisconnect('AFK Zone appeared before PS Code input')
             if state['quit']:
                 raise SystemExit
             if state.get('paused'):
@@ -8282,63 +8648,66 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
     attempt = 0
     try:
         while True:
-            check()
             attempt += 1
             if attempt>6:raise adaptive_rc.Limit('Image Reconnect route attempt budget exhausted')
             log(f'Image Reconnect: route attempt {attempt} (Stop to cancel)')
             try:
-                # Entry is a verified screen state, not the absence of a match.
-                # All recovery handlers remain the original input owners.
-                scanner=adaptive_rc.EntryScanner(matcher,image_rc,universal_rc)
-                entry_labels={'slot':'Slot A','game_page':'Game Page','home_game':'Roblox Home - Game Card',
-                              'home_shell':'Roblox Home','leave':'Leave dialog','reconnect':'Reconnect dialog',
-                              'disconnect':'Disconnect dialog','unknown':'Waiting for a recognizable screen'}
-                def entry_progress(kind):
-                    _image_reconnect_progress(0,10,entry_labels[kind],'Detecting',attempt)
-                    log('Auto Reconnect screen: '+entry_labels[kind])
-                def entry_wait():
-                    return adaptive_rc.wait_for_entry(scanner,capture,check,entry_progress)
-                if reconnect_pending:
-                    log('Image Reconnect: previous click unresolved; checking Home/Slot A or verified Leave')
-                    legacy_navigator().wait_after_reconnect()
-                    reconnect_pending=False
-                try:
-                    observed,frame=entry_wait()
-                except adaptive_rc.Limit as exc:
-                    # Keep the existing relaunch recovery for ordinary runs only,
-                    # but never on a single failed recognition or in a manual test.
-                    if test_from is not None or (attempt==1 and not str(reason).startswith('chest recovery:')):
-                        raise image_rc.ReconnectError(str(exc)) from exc
-                    check();log('Image Reconnect: entry scan timed out; existing game relaunch fallback')
-                    reconnect_launch(reason)
-                    try:observed,frame=entry_wait()
-                    except adaptive_rc.Limit as retry_exc:raise image_rc.ReconnectError(str(retry_exc)) from retry_exc
-                if test_from is not None and attempt==1 and observed.kind!=test_from:
-                    raise universal_rc.UnsafeDisconnect('Test starting screen does not match: '+entry_labels[observed.kind])
-                for entry_attempt in range(6):
-                    check();kind=observed.kind
-                    if kind=='slot':break
-                    if kind=='reconnect':
-                        # Entry scanner already checked two captures; repeat immediately
-                        # before the click to reject a late dialog change.
-                        fresh=capture();again=scanner.scan(fresh)
-                        if not again or again.kind!='reconnect' or abs(again.hit.x-observed.hit.x)>16 or abs(again.hit.y-observed.hit.y)>16:
-                            raise image_rc.NewDisconnect('Reconnect screen changed before click')
-                        _image_reconnect_progress(0,10,'Reconnect','Clicking',attempt)
-                        click(again.hit);reconnect_pending=True
-                        legacy_navigator().wait_after_reconnect();reconnect_pending=False
-                    elif kind=='disconnect':
-                        if not universal_after_old(frame):raise image_rc.NewDisconnect('Disconnect dialog changed before recovery')
-                    else:
-                        # Error 256 / Leave-only / Home / Game Page preserve the existing navigator.
-                        if kind=='leave' and observed.hit.source=='opencv_error_256':
-                            log('Image Reconnect: Error 256 detected; using Leave -> game Play -> Slot A')
-                        legacy_navigator().run(first_frame=frame)
-                    # A handler returning success is not enough: inspect again.
-                    try:observed,frame=entry_wait()
-                    except adaptive_rc.Limit as exc:raise image_rc.ReconnectError(str(exc)) from exc
-                else:raise image_rc.ReconnectError('Entry recovery transition limit reached')
-                log('Auto Reconnect screen verified: Slot A; starting selected route')
+                check()
+                if afk_recovery:
+                    afk_claim_to_menu(matcher,check)
+                else:
+                    # Entry is a verified screen state, not the absence of a match.
+                    # All recovery handlers remain the original input owners.
+                    scanner=adaptive_rc.EntryScanner(matcher,image_rc,universal_rc)
+                    entry_labels={'slot':'Slot A','game_page':'Game Page','home_game':'Roblox Home - Game Card',
+                                  'home_shell':'Roblox Home','leave':'Leave dialog','reconnect':'Reconnect dialog',
+                                  'disconnect':'Disconnect dialog','unknown':'Waiting for a recognizable screen'}
+                    def entry_progress(kind):
+                        _image_reconnect_progress(0,10,entry_labels[kind],'Detecting',attempt)
+                        log('Auto Reconnect screen: '+entry_labels[kind])
+                    def entry_wait():
+                        return adaptive_rc.wait_for_entry(scanner,capture,check,entry_progress)
+                    if reconnect_pending:
+                        log('Image Reconnect: previous click unresolved; checking Home/Slot A or verified Leave')
+                        legacy_navigator().wait_after_reconnect()
+                        reconnect_pending=False
+                    try:
+                        observed,frame=entry_wait()
+                    except adaptive_rc.Limit as exc:
+                        # Keep the existing relaunch recovery for ordinary runs only,
+                        # but never on a single failed recognition or in a manual test.
+                        if test_from is not None or (attempt==1 and not str(reason).startswith('chest recovery:')):
+                            raise image_rc.ReconnectError(str(exc)) from exc
+                        check();log('Image Reconnect: entry scan timed out; existing game relaunch fallback')
+                        reconnect_launch(reason)
+                        try:observed,frame=entry_wait()
+                        except adaptive_rc.Limit as retry_exc:raise image_rc.ReconnectError(str(retry_exc)) from retry_exc
+                    if test_from is not None and attempt==1 and observed.kind!=test_from:
+                        raise universal_rc.UnsafeDisconnect('Test starting screen does not match: '+entry_labels[observed.kind])
+                    for entry_attempt in range(6):
+                        check();kind=observed.kind
+                        if kind=='slot':break
+                        if kind=='reconnect':
+                            # Entry scanner already checked two captures; repeat immediately
+                            # before the click to reject a late dialog change.
+                            fresh=capture();again=scanner.scan(fresh)
+                            if not again or again.kind!='reconnect' or abs(again.hit.x-observed.hit.x)>16 or abs(again.hit.y-observed.hit.y)>16:
+                                raise image_rc.NewDisconnect('Reconnect screen changed before click')
+                            _image_reconnect_progress(0,10,'Reconnect','Clicking',attempt)
+                            click(again.hit);reconnect_pending=True
+                            legacy_navigator().wait_after_reconnect();reconnect_pending=False
+                        elif kind=='disconnect':
+                            if not universal_after_old(frame):raise image_rc.NewDisconnect('Disconnect dialog changed before recovery')
+                        else:
+                            # Error 256 / Leave-only / Home / Game Page preserve the existing navigator.
+                            if kind=='leave' and observed.hit.source=='opencv_error_256':
+                                log('Image Reconnect: Error 256 detected; using Leave -> game Play -> Slot A')
+                            legacy_navigator().run(first_frame=frame)
+                        # A handler returning success is not enough: inspect again.
+                        try:observed,frame=entry_wait()
+                        except adaptive_rc.Limit as exc:raise image_rc.ReconnectError(str(exc)) from exc
+                    else:raise image_rc.ReconnectError('Entry recovery transition limit reached')
+                    log('Auto Reconnect screen verified: Slot A; starting selected route')
                 modifier_options = ({'before_start': lambda: restore_reconnect_modifiers(matcher, *profile)}
                                     if profile else {})
                 flow=image_rc.ImageReconnectFlow(
@@ -8346,10 +8715,11 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
                     enter_code,mission_ready,
                     server_mode=settings['reconnect'].get('server_mode','public'),
                     ps_code=settings['reconnect'].get('ps_code',''), destination=destination,
-                    adaptive=True, adaptive_entry=lambda f: (image_rc.find_roblox_home_game(f) or image_rc.find_roblox_game_play(f) or image_rc.find_roblox_home_shell(f)),
+                    adaptive=True, adaptive_entry=lambda f: (image_rc.find_roblox_home_game(f) or image_rc.find_roblox_game_play(f) or image_rc.find_roblox_home_shell(f) or (matcher.slot_a_select(f) if afk_recovery else None)),
                     **modifier_options)
                 flow.stop_before_start=bool(test_from is not None and not test_start)
-                flow.run()
+                if afk_recovery:flow.run(from_menu=True)
+                else:flow.run()
                 if test_from is not None:
                     completed=True
                     ev.put(('reconnect_done',))
@@ -8368,14 +8738,24 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
                 if test_from is not None:raise image_rc.ReconnectError(str(exc)) from exc
                 notify_async(f'Universal Reconnect stopped: {exc}')
                 raise SystemExit
-            except image_rc.NewDisconnect:
+            except image_rc.NewDisconnect as exc:
                 reconnect_pending=False
+                if str(exc).startswith('AFK Zone'):
+                    if test_from is not None:raise image_rc.ReconnectError('AFK Zone interrupted manual reconnect test') from exc
+                    afk_recovery=True
+                    log('AFK Zone appeared during reconnect; returning through CLAIM')
+                elif afk_recovery:
+                    # Genuine disconnect after CLAIM: resume the ordinary verified entry route.
+                    afk_recovery=False
                 log('Another Roblox disconnect appeared during navigation; restarting route')
                 release_all_keys()
             except image_rc.ReconnectError as exc:
                 reconnect_pending=False
                 log(f'Image Reconnect verification failed: {exc}')
                 release_all_keys()
+                if afk_recovery:
+                    log('AFK Zone recovery stopped safely; no blind relaunch or combat')
+                    raise SystemExit
             # A failed verification is recoverable. Keep waiting/retrying until
             # the user stops; never skip a gate or click an unknown position.
             if test_from is not None:
@@ -8400,6 +8780,13 @@ def image_reconnect_rejoin(reason, *, test_from=None, test_start=False):
 
 
 def reconnect_rejoin(reason="the Disconnect Image was seen"):
+    if str(reason).startswith('AFK Zone:'):
+        if (not settings['reconnect'].get('enabled') or settings['reconnect'].get('method')!='image'
+                or reconnect_missing()):
+            log('AFK Zone: configure and enable Image Recognition Auto Reconnect; stopping safely')
+            raise SystemExit
+        log('AFK Zone recovery: discard old cycle; restore selected route without closing Roblox')
+        return image_reconnect_rejoin(reason)
     notify_disconnect_once(reason)
     if settings['reconnect'].get('method') == 'image':
         return image_reconnect_rejoin(reason)
@@ -8530,6 +8917,8 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
         if state["quit"]:
             raise SystemExit
         time.sleep(0.1)
+    if state.get('_idle_prompt_pending'):
+        _idle_prompt_service()
     # Detection is independent of scan_retry. A passive observer can stop a stalled routine
     # even inside a precise-timing wait; only the foreground macro thread handles Retry.
     if _disconnect_template is not None and not state.get('reconnecting'):
@@ -8590,7 +8979,7 @@ def tick(scan_retry=True, *, defer_raid_skip=False):
         interval = FAST_SCAN_INTERVAL if tv(settings["family"], "fast_mode") else SCAN_INTERVAL
         if time.time() - _last_scan >= interval and not state.get("retry_processing") \
                 and time.monotonic() >= state.get("retry_guard_until", 0.0):
-            if defer_raid_skip and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY):
+            if defer_raid_skip and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
                 scan_for_retry(fast_screening=True)
             else:
                 scan_for_retry()  # full scanner stays as a fallback and handles Grab detection
@@ -8614,7 +9003,7 @@ def tap(key):
     fast_raid_key = ((settings["family"] == "Female Raid"
                      and (key in (KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)
                           or (tv("Female Raid", "buff_before_shift") and key in (KEY_GRAB, KEY_ABILITY_1ST))))
-                     or (settings["family"] == ATTACK_BLOOD_KEY and key in (KEY_ABILITY_1ST, KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)))
+                     or (settings["family"] in (ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized") and key in (KEY_ABILITY_1ST, KEY_ABILITY_2ND, KEY_ABILITY_3RD, KEY_ABILITY_LAST, KEY_RAID_SKIP)))
     fast_raid_key = (fast_raid_key
                      and not any(state.get(k) for k in ("reconnecting", "rescuing",
                                  "retry_processing", "raid_chest_active", "raid_terminal_wait")))
@@ -8653,15 +9042,31 @@ def double_tap(key):
 def click_at(x, y, tw, th):
     x += random.randint(-tw // 6, tw // 6)
     y += random.randint(-th // 6, th // 6)
-    from thebums_input import prepare_pointer, dispatch_click
+    from thebums_input import prepare_pointer, dispatch_click, InputRejected
     prepare_pointer(pydirectinput,x, y,sleep=time.sleep,settle=random.uniform(0.08,0.2))
     # spam the button for a moment instead of one click (stop still works)
     end = time.time() + tv("Movement", "retry_click_time")
     interval = tv("Movement", "retry_click_interval")
+    dispatched=False
     while True:
         if state["quit"]:
             raise SystemExit
-        dispatch_click(pydirectinput)
+        if state.get('_idle_prompt_pending'):
+            _idle_prompt_service()
+            fresh=grab_screen();verified=find_retry(fresh)
+            if not verified or not _retry_inside_panel(verified[0],fresh):return None if dispatched else False
+            nx,ny=frame_to_screen(*verified[0][:2])
+            if abs(nx-x)>max(5,tw//3) or abs(ny-y)>max(5,th//3):return None if dispatched else False
+            prepare_pointer(pydirectinput,nx,ny,sleep=time.sleep)
+        before=state.get('_idle_prompt_elapsed',0.)
+        try:dispatch_click(pydirectinput)
+        except InputRejected:
+            # Only a modal-preempted click enters ordinary Retry recovery.
+            # Preserve existing error handling for unrelated input failures.
+            if state.get('_idle_prompt_elapsed',0.)>before or state.get('_idle_prompt_pending'):
+                return None if dispatched else False
+            raise
+        dispatched=True
         remaining = end - time.time()
         if remaining <= 0:
             break
@@ -8946,9 +9351,9 @@ def recover_retry_while_waiting(found):
     try:
         with _retry_watch_lock:
             _retry_watch_hit = None
-        click_at(x, y, int(tw * _scale), int(th * _scale))
+        if click_at(x, y, int(tw * _scale), int(th * _scale)) is False:return
         state["retry_guard_until"] = time.monotonic() + AFTER_CLICK_DELAY + RETRY_GUARD_EXTRA
-        if settings["family"] not in ("Female Raid", ATTACK_BLOOD_KEY):
+        if settings["family"] not in ("Female Raid", ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
             hands_off_wait(AFTER_CLICK_DELAY)
             wait_for_icon_gone()
     finally:
@@ -8968,14 +9373,19 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
     raid = raid_counting()
     attack_mode = settings["family"] in COLOSSAL_RAIDS
     female = settings["family"] == "Female Raid"
-    continuous = female or settings["family"] == ATTACK_BLOOD_KEY
+    optimized = settings["family"] == "Attack Titan Raid Blood Awakening Optimized"
+    continuous = female or optimized or settings["family"] == ATTACK_BLOOD_KEY
     start_note = "Looking for Black Flare (Skill 1)" if female else "Looking for Flash Bang (Skill 2)" if settings["family"] == ATTACK_BLOOD_KEY else "Looking for acoustic_shells.png (Skill 2)" if attack_mode else ("Looking for the skip button / raid_start.png" if raid else "Looking for the ability 2 icon")
+    if optimized:
+        start_note = "Looking for Chaos (Skill 2) after native Skip or verified Colossal HUD"
     show("Waiting for the raid" if raid else "Waiting for the mission", start_note)
     log("Waiting for the raid: " + start_note if raid else "Waiting for the mission to start")
     background_wait_since = None
     background_warned = False
     attack_clear_seen = False
-    attack_blood = settings["family"] == ATTACK_BLOOD_KEY
+    attack_blood = optimized or settings["family"] == ATTACK_BLOOD_KEY
+    direct_colossal = ColossalHUD(_raid_templates, tv(settings["family"], "heatwave_threshold")) if optimized and not after_retry else None
+    direct_streak = 0
     def poll_wait(*, priority=False):
         nonlocal attack_clear_seen
         try:
@@ -9020,7 +9430,7 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             background_warned = False
         fast = tv(settings["family"], "fast_mode")
         # Suppress stale HUD icons during the transition from result screen to the next raid.
-        if settings["family"] == ATTACK_BLOOD_KEY and after_retry and not attack_clear_seen:
+        if attack_blood and after_retry and not attack_clear_seen:
             frame = grab_screen()
             # Only release the stale-HUD guard early after a verified HUD disappearance
             # or visible Skip. Keep the native timeout if all captures still show old HUD.
@@ -9028,17 +9438,24 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
                 attack_clear_seen = True
                 poll_wait()
                 continue
-            if attack_blood_hud().locate(frame) is None:
+            if (optimized_human_hud() if optimized else attack_blood_hud()).locate(frame) is None:
                 attack_clear_seen = True
                 poll_wait()
                 continue
+            # Optimized entry is authorized by the current Chaos/Shift HUD and
+            # absence of a result/Skip, not the old 8.2s Retry guard. A very fast
+            # load may finish before the first foreground sample sees blank HUD.
+            if optimized and raid_start_ready(frame, continuous=True):
+                log("Optimized Attack: Chaos (Skill 2) detected after native Skip")
+                return
             if time.monotonic() < state.get("retry_guard_until", 0.0):
                 poll_wait()
                 continue
         elif not continuous and after_retry and time.monotonic() < state.get("retry_guard_until", 0.0):
             time.sleep(0.1)
             continue
-        if (raid_start_ready(grab_screen(), continuous=True) if continuous else start_marker_visible()):
+        start_frame = grab_screen() if continuous else None
+        if (raid_start_ready(start_frame, continuous=True) if continuous else start_marker_visible()):
             if raid:
                 log(f"{FAMILY_LABELS[settings['family']]}: {start_note.removeprefix('Looking for ')} detected" if attack_mode else "Raid started (skip button or raid_start.png seen)")
                 return
@@ -9046,6 +9463,15 @@ def wait_for_mission_start(scan_retry=True, after_retry=False):
             if not fast:
                 wait(START_SETTLE_DELAY, scan=False)    # fast mode: not a moment is wasted
             return
+        if direct_colossal is not None:
+            if (not recording_result_heading(start_frame) and not attack_titan_skip_visible(start_frame)
+                    and direct_colossal.observe_skills(start_frame)[0]):
+                direct_streak += 1
+                if direct_streak >= 2:
+                    log('Optimized Attack: starting from verified Colossal HUD')
+                    return
+            else:
+                direct_streak = 0
         if attack_blood:
             # Skip has already been examined (and pressed if verified) on this
             # fresh frame. Native exact Retry/recovery remains in the loop.
@@ -9326,6 +9752,21 @@ def attack_blood_hud():
     return _attack_blood_detector
 
 
+_optimized_hud = None
+_optimized_hud_ref = None
+
+def optimized_human_hud():
+    global _optimized_hud, _optimized_hud_ref
+    if _optimized_hud is None or _optimized_hud_ref is not _attack_start_template:
+        from thebums_attack_optimized import OptimizedHumanHUD
+        templates = {k:load_template('buff_'+k+'.png') for k in BUFF_TEMPLATE_NAMES}
+        templates.update(chaos_slot2=load_template('optimized_chaos_slot2.png'),
+                         chaos_guide=load_template('optimized_chaos_guide.png'))
+        _optimized_hud = OptimizedHumanHUD(templates)
+        _optimized_hud_ref = _attack_start_template
+    return _optimized_hud
+
+
 def attack_titan_start_icon_visible(frame):
     """Match the family-specific start icon inside the skill-bar HUD.
 
@@ -9333,6 +9774,8 @@ def attack_titan_start_icon_visible(frame):
     marker whether Buff before Shift is enabled or not. Other colossal
     routes use Acoustic Shells (Fritz) or the slot-local Flash Bang detector (Blood).
     """
+    if settings["family"] == "Attack Titan Raid Blood Awakening Optimized":
+        return optimized_human_hud().entry_ready(frame)
     if settings["family"] == "Female Raid":
         return female_human_ready(frame)
     if settings["family"] == ATTACK_BLOOD_KEY:
@@ -9377,7 +9820,7 @@ def female_human_ready(frame):
 
 def raid_start_ready(frame, reconnect=False, continuous=False):
     """Shared normal/reconnect raid gate; only the post-START callback may skip here."""
-    if continuous and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY):
+    if (continuous or (reconnect and settings["family"] == "Attack Titan Raid Blood Awakening Optimized")) and settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
         # Scan both controls every captured frame. Only run the costly Retry
         # overlay guard when there is positive evidence that could send input.
         strong, weak = raid_skip_observation(frame)
@@ -9391,6 +9834,8 @@ def raid_start_ready(frame, reconnect=False, continuous=False):
             h,w = frame.shape[:2]
             if .20*w < cx < .82*w and .48*h < cy < .96*h:
                 return False
+        if settings["family"] == "Attack Titan Raid Blood Awakening Optimized" and acoustic and recording_result_heading(frame):
+            return False
         attack_titan_auto_skip(frame, observation=(strong,weak))
         return bool(acoustic)
     retry = find_retry(frame)
@@ -9450,7 +9895,8 @@ _skip_spam = {"until": 0.0, "thread": None}
 def _skip_spam_worker():
     """Background E presses, so the skip spam overlaps whatever the macro is doing meanwhile."""
     while time.time() < _skip_spam["until"] and not state["quit"]:
-        if state["paused"] or state["rescuing"]:
+        if (state["paused"] or state["rescuing"] or state.get('_idle_prompt_pending')
+                or state.get('_idle_prompt_handling')):
             time.sleep(0.05)
             continue
         try:
@@ -9885,7 +10331,7 @@ def attack_titan_auto_skip(frame=None, observation=None):
     if _attack_skip["busy"] or not tv(settings["family"], "auto_skip_cutscene"):
         return False
     now = time.monotonic()
-    continuous = settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY) and observation is not None
+    continuous = settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized") and observation is not None
     if not continuous and now < _attack_skip["next_scan"]:
         return False
     _attack_skip["next_scan"] = now + .075
@@ -9939,7 +10385,7 @@ def supplemental_raid_match(frame, name, *, side=None):
 def raid_skip_observation(frame):
     # Preserve the exact v1.5.1 strong/weak decision, including debounce.
     scanner = globals().get("_attack_blood_skip_scanner")
-    if scanner is not None and settings["family"] == ATTACK_BLOOD_KEY:
+    if scanner is not None and settings["family"] in (ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
         scanner.begin(frame)
         try:
             strong = raid_skip_text(frame)
@@ -9956,7 +10402,7 @@ def raid_skip_observation(frame):
     return strong, weak
 
 def raid_skip_text(frame):
-    if settings["family"] == ATTACK_BLOOD_KEY:
+    if settings["family"] in (ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
         return _attack_blood_skip_scanner.match(frame, _raid_templates.get("skip_text", {}), .89)
     matcher = locate_raid_fast if settings["family"] == "Female Raid" else locate_skip
     return matcher(frame, _raid_templates.get("skip_text", {}),
@@ -9965,7 +10411,7 @@ def raid_skip_text(frame):
 
 
 def legacy_raid_skip(frame):
-    if settings["family"] == ATTACK_BLOOD_KEY:
+    if settings["family"] in (ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
         return _attack_blood_skip_scanner.match(frame, _raid_templates.get("skip", {}), .84) is not None
     matcher = locate_raid_fast if settings["family"] == "Female Raid" else locate_skip
     return matcher(frame, _raid_templates.get("skip", {}),
@@ -10250,7 +10696,7 @@ def check_colossal_chest(frame=None, *, fast=False, quick_only=False):
                     return
         match = female_finish_button(frame)
     else:
-        if fast and settings["family"] == ATTACK_BLOOD_KEY:
+        if fast and settings["family"] in (ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
             frame = grab_screen() if frame is None else frame
             candidate = locate_raid_fast(frame, _raid_templates.get("attack_finish", {}),
                                          (.10,.48,.90,1.), ATTACK_FINISH_THRESHOLD-.08)
@@ -10268,7 +10714,7 @@ def check_colossal_chest(frame=None, *, fast=False, quick_only=False):
 def attack_titan_wait(seconds, check_finish=True):
     end = time.monotonic() + max(0.0, float(seconds))
     while True:
-        if settings["family"] == ATTACK_BLOOD_KEY:
+        if settings["family"] in (ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
             tick(scan_retry=False)
             frame = grab_screen()
             attack_titan_skip_visible(frame, auto_skip=True)
@@ -10420,7 +10866,8 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
     """Shared Colossal combat; Fritz retains timer-based Skill 5."""
     t = lambda k: tv(settings["family"], k)
     detector = detector or ColossalHUD(_raid_templates, t("heatwave_threshold"))
-    female = settings["family"] == "Female Raid"
+    optimized = settings["family"] == "Attack Titan Raid Blood Awakening Optimized"
+    female = settings["family"] == "Female Raid" or optimized
     attack_blood = not female and settings["family"] == ATTACK_BLOOD_KEY
     continuous = female or attack_blood
     from scan_stage_timings import ScanStageTimings
@@ -10435,13 +10882,16 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
         female_repeat_ack_frames=2 if female else 1,
         female_ack_ready_gap=3. if female else 1.,
         female_ack_window=6. if female else None,
-        action_gap=.04 if continuous else .12, enable_skill1=not attack_blood, visual_three=attack_blood)
+        action_gap=.04 if continuous else .12, enable_skill1=not (attack_blood or optimized), visual_three=attack_blood,
+        **({"female_five_first": True} if optimized else {}))
     keys = {"4": KEY_ABILITY_3RD, "5": KEY_ABILITY_LAST,
             "3": KEY_ABILITY_2ND}
     if not continuous:
         keys["1"] = KEY_GRAB
-    log("Colossal Titan: priority 4 > 3 > 5; first Heatwave confirmed before other skills; 40s lock; Skill 1 disabled"
+    log("Optimized Attack: priority 4 > 5 > 3; first Heatwave ACK; 40s lock; Skill 1 disabled" if optimized else
+        "Colossal Titan: priority 4 > 3 > 5; first Heatwave confirmed before other skills; 40s lock; Skill 1 disabled"
         if female else "Colossal Titan: priority 4 > 5 > 3; Skill 1 disabled" if attack_blood else "Colossal Titan: priority 4 > 5 > 3 > 1; slot-local HUD confirmation")
+    combat_label = "Optimized Attack" if optimized else "Female Raid"
     last_diagnostic = None
     last_diagnostic_at = -100.
     last_capture_at = None
@@ -10464,7 +10914,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             if last_capture_at is not None:
                 gap = captured_at - last_capture_at
                 if gap > .5 and captured_at - last_slow_log >= 5.:
-                    log(f"Female Raid combat scan gap {gap*1000:.0f}ms (target <=500ms)")
+                    log(f"{combat_label} combat scan gap {gap*1000:.0f}ms (target <=500ms)")
                     last_slow_log = captured_at
                     log("Female Raid scan stage timing: " + stages.report(reset=True))
             last_capture_at = captured_at
@@ -10474,7 +10924,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
         now = time.monotonic()
         if cutscene or (not female and now - _attack_skip.get("last_seen", -100.) < .35):
             if female and last_diagnostic != "cutscene":
-                log("Female Raid HUD: cutscene; suspending combat and invalidating pending observations")
+                log(f"{combat_label} HUD: cutscene; suspending combat and invalidating pending observations")
                 last_diagnostic = "cutscene"
             if female and cutscene:
                 scheduler.mark_cutscene()
@@ -10495,7 +10945,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             diagnostic = (hud, heat, seismic, skill3, scheduler.stage, scheduler.confirmed_activations)
             if (diagnostic != last_diagnostic and now - last_diagnostic_at >= 2.
                     or now - last_diagnostic_at >= 10.):
-                log(f"Female Raid HUD: form={hud}; Heatwave={heat}; Seismic={seismic}; "
+                log(f"{combat_label} HUD: form={hud}; Heatwave={heat}; Seismic={seismic}; "
                     f"Skill3={skill3}; stage={scheduler.stage}; post-skip={scheduler.post_cutscene_pending}; "
                     f"lock remaining={max(0., scheduler.female_heat_unlock_at-now):.1f}s; "
                     f"confirmed activations={scheduler.confirmed_activations}")
@@ -10559,7 +11009,7 @@ def blood_colossal_priority(detector=None, first_frame=None, visual_seismic=True
             elif slot == "5" and seismic is not None:
                 log("Seismic Shock: sending Skill 5 on ready icon")
             elif continuous:
-                log(f"{'Female Raid' if female else 'Attack Blood'}: sending Skill {slot} (verified ready icon)")
+                log(f"{combat_label if female else 'Attack Blood'}: sending Skill {slot} (verified ready icon)")
             delivered = timed("input", tap, keys[slot])
             if continuous and delivered is False:
                 log(f"Colossal Raid: Skill {slot} input reported failure; no new activation recorded")
@@ -10996,6 +11446,246 @@ def attack_titan_blood_routine():
         attack_titan_chests()
 
 
+
+def optimized_terminal_check(frame):
+    """Stop opening on verified terminal heading or chest, before further keys."""
+    kind = recording_result_heading(frame)
+    if kind:
+        # A candidate suspends input; native waiter handles the exact fresh Retry.
+        wait_raid_terminal_retry(kind)
+    check_colossal_chest(frame, fast=True)
+
+
+def optimized_play_stage(rows, api, target, area, sender):
+    """Exact recorded key timings; no fixed loading, mouse or external recording."""
+    from thebums_attack_optimized import action_record
+    actions = action_record(rows)
+    held = set()
+    sent = 0
+    started = time.monotonic()
+    next_scan = started + .25
+
+    def guard():
+        if state.get('quit'):
+            raise SystemExit
+        if state.get('paused'):
+            raise recording.RecordingFocusLost('Opening paused; exact timing invalidated')
+        if state.get('_afk_zone_pending'):_idle_prompt_service(release)
+        hit = cached_retry_hit()
+        if hit:
+            match, quality, frame, _stamp = hit
+            raise RetryFound(match, quality, frame)
+        candidate = state.get('optimized_terminal_candidate')
+        if candidate is not None and 0 <= time.monotonic()-candidate <= 2.:
+            raise recording.RecordingFocusLost('Terminal candidate: suspend timed opening for fresh verification')
+        if _disconnect_template is not None and (reconnect_watchdog_hit() or state.pop('rc_request', False)):
+            raise Disconnected('Optimized Attack opening interrupted by reconnect')
+        status, detail = api.recording_focus_state(target)
+        if status != 'focused':
+            raise recording.RecordingFocusLost('Optimized Attack opening focus: ' + detail)
+
+    def check():
+        nonlocal next_scan, started
+        if state.get('_idle_prompt_pending'):
+            pause=_idle_prompt_service(release)
+            if pause:
+                started+=pause;next_scan+=pause
+                return float(pause)
+        guard()
+        now = time.monotonic()
+        # Never put full image matching into short key gaps or held-key intervals.
+        # Passive Retry observes throughout; use native foreground terminal checks
+        # only in the long idle portions of the extracted sequence.
+        remaining = started + actions.events[sent].elapsed_ms / 1000. - now
+        if not held and now >= next_scan and remaining >= .8:
+            next_scan = now + .4
+            pause_before=state.get('_idle_prompt_elapsed',0.)
+            tick(defer_raid_skip=True)
+            pause=state.get('_idle_prompt_elapsed',0.)-pause_before
+            if pause>0:
+                started+=pause;next_scan+=pause
+                return float(pause)
+            frame = grab_screen()
+            optimized_terminal_check(frame)
+            if attack_titan_skip_visible(frame):
+                raise recording.RecordingFocusLost('Unexpected cutscene during timed opening')
+            guard()
+        return True
+
+    def emit(event):
+        nonlocal sent
+        guard()
+        if api.backend.geometry() != area:
+            raise recording.RecordingFocusLost('Roblox geometry changed during optimized opening')
+        vk, scan = event.key()
+        down = event.message == 0x100
+        if down:
+            held.add((vk, scan))  # release even if SendInput reports failure
+        sender.key(vk, scan, recording.key_flags(vk, down))
+        if not down:
+            held.discard((vk, scan))
+        sent += 1
+
+    def release():
+        for vk, scan in tuple(held):
+            try:
+                sender.key(vk, scan, recording.key_flags(vk, False))
+            except Exception as exc:
+                log('Optimized Attack: key release failed: ' + type(exc).__name__)
+        held.clear()
+
+    count, worst, _ = recording.playback(actions, emit, check, release)
+    log(f'Optimized Attack: {count}/{len(rows)} opening events sent; worst lateness {worst*1000:.1f}ms')
+
+
+def optimized_wait_marker(detector, *, human=False, earliest=0., deadline=None, allow_colossal=False):
+    """Native Skip/Retry/Finish remain live; no input before visual form gate."""
+    sightings = 0
+    colossal_sightings = 0
+    while deadline is None or time.monotonic() < deadline:
+        tick(defer_raid_skip=True)
+        frame = grab_screen()
+        optimized_terminal_check(frame)
+        if attack_titan_skip_visible(frame, auto_skip=True):
+            sightings = colossal_sightings = 0
+            continue
+        if human:
+            if allow_colossal:
+                colossal_sightings = colossal_sightings + 1 if detector.observe_skills(frame)[0] else 0
+                if colossal_sightings >= 2:
+                    return frame
+                if colossal_sightings:
+                    time.sleep(.01)
+                    continue
+            ready = optimized_human_hud().entry_ready(frame)
+        else:
+            ready = detector.observe_skills(frame, strict_heat=True)[0]
+        if ready:
+            sightings += 1
+            if sightings >= (1 if human else 2) and time.monotonic() >= earliest:
+                return frame
+        else:
+            sightings = 0
+        time.sleep(.01)
+    return None
+
+
+def optimized_seismic_until_confirmed(detector, api, target, area):
+    """First Seismic must be visibly acknowledged before native combat.
+
+    Never treat already-dark, unknown, missing HUD or input dispatch as ACK.
+    Native tick owns terminal/reconnect/failsafe while waiting, with no other
+    combat keys sent. Retry only on fresh Ready after the retry interval.
+    """
+    sent_at = None
+    retry_at = 0.
+    dark_count = 0
+    last_dark = None
+    next_note = time.monotonic()+10.
+    while True:
+        interrupted = state.get('paused') or state.get('_idle_prompt_pending') or state.get('_afk_zone_pending')
+        tick(defer_raid_skip=True)
+        if interrupted:
+            dark_count = 0
+            last_dark = None
+        _guard_standard_input('Optimized Attack Seismic observation')
+        if api.recording_focus_state(target)[0] != 'focused':
+            dark_count = 0
+            last_dark = None
+            time.sleep(.01)
+            continue
+        if api.backend.geometry() != area:
+            raise recording.RecordingFocusLost('Roblox geometry changed before Seismic ACK')
+        captured = time.monotonic()
+        frame = grab_screen()
+        optimized_terminal_check(frame)
+        if attack_titan_skip_visible(frame, auto_skip=True):
+            dark_count = 0
+            last_dark = None
+            continue
+        hud, seismic = detector.observe_optimized_seismic(frame)
+        now = time.monotonic()
+        fresh = (now-captured <= .5 and api.recording_focus_state(target)[0] == 'focused'
+                 and api.backend.geometry() == area and not any(state.get(k) for k in
+                     ('_idle_prompt_pending','_afk_zone_pending','paused','quit')))
+        if not fresh or not hud or seismic is not False or sent_at is None or captured <= sent_at:
+            dark_count = 0
+            last_dark = None
+        elif last_dark is None or captured-last_dark >= .03:
+            dark_count += 1
+            last_dark = captured
+            if dark_count >= 2:
+                log('Optimized Attack: Seismic Shock cooldown ACK (2 fresh frames); native combat owns inputs')
+                return
+        if fresh and hud and seismic is True and now >= retry_at:
+            log('Optimized Attack: Seismic Shock Ready; sending Skill 5, awaiting visual ACK')
+            delivered = tap(KEY_ABILITY_LAST)
+            retry_at = time.monotonic()+.75
+            sent_at = time.monotonic() if delivered is True else None
+            dark_count = 0
+            last_dark = None
+        if now >= next_note:
+            log('Optimized Attack: still waiting for verified Seismic Shock activation; native combat blocked')
+            next_note = now+10.
+        time.sleep(.01)
+
+
+def attack_optimized_routine():
+    """Selectable built-in Attack Raid, exact opening then Female-style combat."""
+    from thebums_attack_optimized import OPENING
+    from thebums_input import InputRejected
+    if not IS_WIN or _background_run_enabled:
+        raise RuntimeError('Optimized Attack requires Windows Standard Mode')
+    for actual, expected in ((KEY_STRAFE_D,'d'), (KEY_GRAB,'1'), (KEY_ABILITY_1ST,'2'),
+                             (KEY_ABILITY_2ND,'3'), (KEY_ABILITY_3RD,'4'), (KEY_ABILITY_LAST,'5'),
+                             (KEY_RAID_SKIP,'e')):
+        if str(actual).lower() != expected:
+            raise RuntimeError('Optimized Attack requires D, E and skill keys 1–5 matching the guide')
+    detector = ColossalHUD(_raid_templates, tv(settings['family'], 'heatwave_threshold'))
+    _raid.update(step=-1, title=FAMILY_LABELS[settings['family']], detail='Chaos / exact opening')
+    try:
+        raid_phase(0, 'Chaos entry', 'Native Skip; verify slot 2')
+        # Native focus protection may restore the target before taking fresh visual evidence.
+        _guard_standard_input('Optimized Attack opening')
+        api = _StandardFocusAPI()
+        target = api.resolve()
+        area = api.backend.geometry()
+        sender = api.recording_input((_monitor['width'], _monitor['height']))
+        entry = optimized_wait_marker(detector, human=True, allow_colossal=True, deadline=time.monotonic()+20.)
+        if entry is None:
+            log('Optimized Attack: Chaos entry was not verified; no opening keys sent')
+            first = optimized_wait_marker(detector, human=True, allow_colossal=True)
+        else:
+            first = entry
+        state['retry_guard_until'] = 0
+        state.pop('optimized_terminal_candidate', None)
+        if not detector.observe_skills(first)[0]:
+            raid_phase(1, 'Optimized opening', 'D-D → 1 ×3 → 2 ×3 → 5 ×8')
+            try:
+                optimized_play_stage(OPENING, api, target, area, sender)
+                raid_phase(2, 'Shift / Seismic Shock', 'Verify Colossal HUD without fixed wait')
+                optimized_wait_marker(detector)
+            except (recording.RecordingError, recording.RecordingFocusLost, InputRejected) as exc:
+                log('Optimized Attack: opening interrupted; discard remaining actions: ' + str(exc))
+                # Playback has released its own keys. Never replay partial opening.
+                deadline = time.monotonic()+30.
+                while True:
+                    if state.get('quit'):raise SystemExit
+                    if not state.get('paused') and api.recording_focus_state(target)[0]=='focused':break
+                    hit = cached_retry_hit()
+                    if hit:raise RetryFound(hit[0],hit[1],hit[2])
+                    if _disconnect_template is not None and reconnect_watchdog_hit():
+                        raise Disconnected('Optimized Attack recovery interrupted by reconnect')
+                    if time.monotonic()>=deadline:raise RuntimeError('Optimized Attack: focus not restored within 30s')
+                    time.sleep(.1)
+                optimized_wait_marker(detector)
+        raid_phase(2, 'Seismic Shock', 'Skill 5 Ready → verified cooldown')
+        optimized_seismic_until_confirmed(detector, api, target, area)
+        raid_phase(3, 'Colossal Titan', 'Heatwave > Seismic Shock > Skill 3')
+        blood_colossal_priority(detector, None)
+    except AttackTitanChestFound:
+        attack_titan_chests()
+
 def run_mission():
     if settings["family"] in LOCKED_BLOOD_FAMILIES:
         log("Locked Until Update: refusing obsolete Blood Awakening routine")
@@ -11020,7 +11710,7 @@ def run_mission():
     # the family (abilities) decides what happens from ability 3 on
     fam = settings["family"]
 
-    if fam != "Female Raid" and not custom_recording_meta() and tv("Movement", "fix_shift_lock"):
+    if fam not in ("Female Raid", "Attack Titan Raid Blood Awakening Optimized") and not custom_recording_meta() and tv("Movement", "fix_shift_lock"):
         show("Fixing shift lock", "ctrl once")
         log("Fix shift lock: ctrl pressed once")
         fix_shift_lock(lambda: tick(scan_retry=False))
@@ -11035,7 +11725,9 @@ def run_mission():
         return raid_routine()
     if fam in ATTACK_FAMILIES:
         log(f"Dispatch: {FAMILY_LABELS[fam]} selected - starting Raid routine")
-        if fam == ATTACK_FRITZ_KEY:
+        if fam == "Attack Titan Raid Blood Awakening Optimized":
+            attack_optimized_routine()
+        elif fam == ATTACK_FRITZ_KEY:
             attack_titan_raid_routine()
         else:
             attack_titan_blood_routine()
@@ -11241,9 +11933,11 @@ def macro_main():
                 ('; Buff before Shift enabled (Black Flare / Founder\'s Order)' if female_buff_enabled() else ''))
         if settings["family"] in COLOSSAL_RAIDS or custom_native_meta().get("native_profile")=="attack":
             _attack_skip.update(next_scan=0.0, last_press=-100., last_seen=-100., streak=0, busy=False)
-            _attack_start_template = load_quality_templates(ATTACK_BLOOD_START_FILE if settings["family"] == ATTACK_BLOOD_KEY else ATTACK_START_FILE)
+            start_file = ("optimized_chaos_slot2.png" if settings["family"] == "Attack Titan Raid Blood Awakening Optimized"
+                          else ATTACK_BLOOD_START_FILE if settings["family"] == ATTACK_BLOOD_KEY else ATTACK_START_FILE)
+            _attack_start_template = load_quality_templates(start_file)
             if settings["family"] != "Female Raid":
-                log(f"{FAMILY_LABELS.get(settings['family'], 'Custom Macro')}: {ATTACK_BLOOD_START_FILE if settings['family'] == ATTACK_BLOOD_KEY else ATTACK_START_FILE} loaded for raid-start detection")
+                log(f"{FAMILY_LABELS.get(settings['family'], 'Custom Macro')}: {start_file} loaded for raid-start detection")
         try:
             _shiki_ability4_icon = load_quality_templates(SHIKI_ABILITY4_FILE)
         except FileNotFoundError:
@@ -11360,7 +12054,7 @@ def macro_main():
             origin=rec_meta.get('recording_start','result')
             marker={'result':'RAID COMPLETED/FAILED with Retry (do not click Retry manually)',
                     'cutscene':'opening cutscene','hud':'selected native combat HUD','manual':'manual start (focus Roblox)'}[origin]
-            log('Started TinyTask recording. Focus Roblox; waiting for '+marker+'.')
+            log(('Started image-driven Attack actions.' if rec_meta.get('recording_mode')=='image' else 'Started TinyTask recording.')+' Focus Roblox; waiting for '+marker+'.')
         else:
             log("Started. Click into Roblox; the routine starts when the mission begins.")
         warn_raid_config()
@@ -11391,6 +12085,8 @@ def macro_main():
                     log('Reward Analytics unavailable: '+type(exc).__name__+'; gameplay unchanged')
             log("Reward Analytics: " + ("enabled" if _grid_review is not None else "disabled or unavailable; enable in Settings > Detection before Start"))
             if rec_meta and rec_meta.get('recording_start')=='manual':
+                state['_idle_prompt_only']=True
+                start_retry_watchdog()
                 recording_wait_start(rec_meta)
                 set_status('running');recording_runtime(rec_meta)
                 state['recording_manual_finished']=True
@@ -11420,7 +12116,7 @@ def macro_main():
                                 record_result_owned_by_recording(r, mission_t0)
                             state['mission_t0']=None
                             state['retry_processing']=False
-                            log('Recording: raid cycle closed; waiting for declared start to replay event 1')
+                            log('Image actions: raid cycle closed; waiting for verified native Retry and raid entry' if rec_meta.get('recording_mode')=='image' else 'Recording: raid cycle closed; waiting for declared start to replay event 1')
                             need_start=True;after_retry=False
                             continue
                         if mission_t0 is not None and _grid_review is not None:
@@ -11469,6 +12165,7 @@ def macro_main():
                             if loot_on and not low:
                                 record_retry_loot(loot_found)
                         show(retry_title, "Verifying Retry before click...")
+                        if state.get('_idle_prompt_pending'):_idle_prompt_service()
                         reward_context = reward_capture_context()
                         fresh = grab_screen()
                         verified = find_retry(fresh)
@@ -11501,7 +12198,11 @@ def macro_main():
                         if not low:
                             finish_reward_capture(fresh)
                         log(f"Clicking verified Retry (score {score:.3f})")
-                        click_at(abs_x, abs_y, int(tw * _scale), int(th * _scale))
+                        if click_at(abs_x, abs_y, int(tw * _scale), int(th * _scale)) is False:
+                            log('Retry interrupted by activity confirmation; re-entering verified start gate')
+                            state["retry_processing"]=False
+                            need_start=True;after_retry=True
+                            continue
                         clicked_at = time.time()
                         state["retry_guard_until"] = time.monotonic() + AFTER_CLICK_DELAY + RETRY_GUARD_EXTRA
                         counters()[0]["retries"] += 1
@@ -11536,7 +12237,7 @@ def macro_main():
                             notify_mission_async(result or macro_result_tuple, loot_found or tracked or {}, mission_len, shot=fresh)
                         # the loot scan above counts as part of the hands-off time
                         left = max(0.0, AFTER_CLICK_DELAY - (time.time() - clicked_at))
-                        if settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY):
+                        if settings["family"] in ("Female Raid", ATTACK_BLOOD_KEY, "Attack Titan Raid Blood Awakening Optimized"):
                             log("Continuous raid scan: waiting for next raid HUD / Skip")
                         else:
                             log(f"Hands off for {left:.0f}s more, then waiting for the next mission")
@@ -11546,6 +12247,17 @@ def macro_main():
                         need_start = True
                         state["retry_processing"] = False
                 except Disconnected as dc:
+                    if str(dc.reason).startswith('AFK Zone:'):
+                        state['mission_t0']=None
+                        state['fs2_started']=None
+                        state['retry_processing']=False
+                        state['retry_guard_until']=0.
+                        state.pop('reward_terminal_mission',None)
+                        state.pop('optimized_terminal_candidate',None)
+                        with pydirectinput._lock:
+                            held_keys=[key for (_tid,key) in pydirectinput._held]
+                        for key in held_keys:pydirectinput.keyUp(key)
+                        release_all_keys()
                     rec_meta=custom_recording_meta()
                     if rec_meta:
                         recording_recover(rec_meta,dc.reason)
@@ -17032,10 +17744,11 @@ class MacroEditorWindow(SettingsSubpage):
     RECORDING_CHOICES = {
         'profile': {'manual': 'Recording only (Manual)', 'female': 'Female Titan Raid',
                     'attack': 'Attack Titan Raid', 'mission': 'Mission / Outskirts'},
-        'start': {'result': 'Result screen - recording clicks Retry', 'cutscene': 'Cutscene - built-in Retry',
+        'start': {'result': 'Result screen - Retry based on playback mode', 'cutscene': 'Cutscene - built-in Retry',
                   'hud': 'Combat HUD - built-in Retry', 'manual': 'Manual start - play once'},
         'mode': {'original': 'Original - play all recorded inputs',
-                 'hybrid': 'Smart handoff - recording + result detection'},
+                 'hybrid': 'Smart handoff - recording + result detection',
+                 'image': 'Image-driven Attack actions - adaptive entry'},
         'reconnect': {'off': 'Off - stop on disconnect', 'on': 'On - reconnect and restart recording'},
         'chest': {'off': 'Off - leave chests to recording', 'finish': 'Finish only - do not open chests',
                   'free': 'Open free chest, then Finish'},
@@ -17050,15 +17763,16 @@ class MacroEditorWindow(SettingsSubpage):
                     'female': 'Use Female Raid detection, result handling and optional recovery.',
                     'attack': 'Use Attack Raid detection for Fritz or Blood Awakening recordings.',
                     'mission': 'Use mission result/HUD detection; raid chest and combat fallback are unavailable.'},
-        'start': {'result': 'Choose this if the recording begins by clicking Retry on the result screen.',
+        'start': {'result': 'Choose this if the recording begins on the result screen. Image-driven mode clicks verified Retry natively; other modes replay the recorded mouse opening.',
                   'cutscene': 'The app clicks Retry, then starts your recording when the opening cutscene is verified.',
                   'hud': 'The app clicks Retry, then starts your recording when the combat skill HUD is verified.',
                   'manual': 'Wait for Roblox focus, then play once without a visual start trigger.'},
         'mode': {'original': 'Play the entire timeline with its original timing unless an error or explicit recovery interrupts it. Native result handling follows playback.',
-                 'hybrid': 'Stop playback when a new result and Retry are verified, even if Heatwave monitoring is off. Restart at the selected trigger after Roblox is focused. A failed opening Retry may receive one verified native Retry. This is not Hybrid AI.'},
+                 'hybrid': 'Stop playback when a new result and Retry are verified, even if Heatwave monitoring is off. Restart at the selected trigger after Roblox is focused. A failed opening Retry may receive one verified native Retry. This is not Hybrid AI.',
+                 'image': 'Attack Result recordings only: native visual Retry, cutscene/Human/Colossal gates, original keyboard cadence. No recorded mouse clicks or fixed loading delay. Requires supported opening layout.'},
         'reconnect': {'off': 'No automatic recording recovery after a disconnect.',
                       'on': 'Requires Image Recognition and enabled Reconnect in Recovery settings. Restarts at the selected start trigger after rejoining.'},
-        'chest': {'off': 'The app will not open or Finish a chest screen for you during normal recording playback.',
+        'chest': {'off': 'The app will not open or Finish a chest screen during ordinary playback. Image-driven Attack actions always use verified Finish to keep the raid loop running; paid chests are never opened.',
                   'finish': 'Use the verified Finish button without opening a chest.',
                   'free': 'Open only the free chest, then use Finish. Never opens paid chests.'},
         'scale': {'exact':'Require original desktop size.', 'desktop':'Scale absolute mouse positions in memory; original file stays unchanged.', 'client':'Map from the source game client rectangle to the current Roblox client. Enter the exact original rectangle below.'},
@@ -17160,17 +17874,21 @@ class MacroEditorWindow(SettingsSubpage):
                 code=v[key].get();display[key].set(self.RECORDING_CHOICES[key].get(code,code))
                 hints[key].configure(text=self.RECORDING_HELP[key].get(code,'Select a valid option.'))
             prof=v['profile'].get()
-            hw_allowed=prof=='attack' and v['mode'].get()=='hybrid'
+            image_allowed=prof=='attack' and v['start'].get()=='result'
+            fields['mode'].configure(values=tuple(label for k,label in self.RECORDING_CHOICES['mode'].items() if k!='image' or image_allowed))
+            if not image_allowed and v['mode'].get()=='image':v['mode'].set('hybrid')
+            hw_allowed=prof=='attack' and v['mode'].get() in ('hybrid','image')
             fields['heatwatch'].configure(state='readonly' if hw_allowed else 'disabled')
             if not hw_allowed and v['heatwatch'].get()!='off':v['heatwatch'].set('off')
             for k in ('heatlock','heatgrace'):fields[k].configure(state='normal' if hw_allowed and v['heatwatch'].get()=='on' else 'disabled')
             combat=prof=='attack' and v['rescue'].get()=='attack_shift'
             fields['allow_shift'].configure(state='readonly' if combat else 'disabled')
             if not combat and v['allow_shift'].get()!='off':v['allow_shift'].set('off')
-            checkpoint_allowed=combat and v['mode'].get()=='hybrid'
+            checkpoint_allowed=combat and v['mode'].get() in ('hybrid','image')
             fields['recovery_after'].configure(state='normal' if checkpoint_allowed else 'disabled')
             if not checkpoint_allowed and v['recovery_after'].get()!='0':v['recovery_after'].set('0')
-            fields['client'].configure(state='normal' if v['scale'].get()=='client' else 'disabled')
+            fields['scale'].configure(state='disabled' if v['mode'].get()=='image' else 'readonly')
+            fields['client'].configure(state='normal' if v['mode'].get()!='image' and v['scale'].get()=='client' else 'disabled')
             allowed=combat and v['reconnect'].get()=='on'
             fields['timeout_rejoin'].configure(state='readonly' if allowed else 'disabled')
             if not allowed and v['timeout_rejoin'].get()!='off':v['timeout_rejoin'].set('off')
@@ -17223,7 +17941,11 @@ class MacroEditorWindow(SettingsSubpage):
             self.set_type(opts['type']);self.text.edit_separator();self.text.delete('1.0','end')
             self.text.insert('1.0',''.join(f'{k}: {value}\n' for k,value in opts.items() if k!='type')+'\n'.join(lines)+'\n')
             self.text.edit_separator();self.text.edit_modified(True)
-        if notify:self.say(f'Validated {len(rec.events)} events. Options applied to draft; Save to keep.',good=True)
+        if notify:
+            if opts['recording_mode']=='image':
+                plan=recording.compile_attack_actions(rec)
+                self.say(f'Validated {len(plan.actions.events)} keyboard events; {plan.loading_ms/1000:.3f}s loading replaced by visual gate. Save to keep.',good=True)
+            else:self.say(f'Validated {len(rec.events)} events. Options applied to draft; Save to keep.',good=True)
         return True
 
     def import_tinytask(self):
